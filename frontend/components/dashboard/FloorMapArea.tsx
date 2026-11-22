@@ -11,6 +11,11 @@ import { isAdminRole } from "@/types/user";
 import type { PositionRecord } from "@/types/position";
 import type { BuildingRecord } from "@/types/building";
 import type { FloorRecord } from "@/types/floor";
+import { readRememberedFloor, shownFloor, startingChoice, writeRememberedFloor } from "@/utils/dashboardFloor";
+
+// This browser's localStorage, read inside the helpers' try/catch: reading
+// window.localStorage itself throws where storage is blocked (Prompt 148, D4).
+const browserStore = () => window.localStorage;
 
 export default function FloorMapArea() {
   const { userRecord } = useAuth();
@@ -24,8 +29,10 @@ export default function FloorMapArea() {
 
   // Several floors can be active at once (Prompt 142, D1.10): the dashboard
   // shows one of the selected building's active floors, the chosen one while
-  // it stays active, else the first. Choosing only changes the view.
-  const displayedFloor = activeFloors.find((f) => f.id === selectedFloorId) ?? activeFloors[0] ?? null;
+  // it stays active, else the first. Choosing only changes the view. A
+  // remembered floor that's no longer active falls back the same way, and is
+  // shown again if it becomes active (Prompt 148, D4.2).
+  const displayedFloor = shownFloor(activeFloors, selectedFloorId);
 
   const positionList = useMemo(() => {
     const all = Object.values(positions) as PositionRecord[];
@@ -34,17 +41,28 @@ export default function FloorMapArea() {
     return all.filter((p) => p.floor_id === floorId);
   }, [positions, displayedFloor?.id]);
 
-  // Auto-select the first building that has an active floor, or the first
-  // building if none has.
+  // Start on the building and floor chosen last in this browser, kept in
+  // localStorage, while that building is still in the list (Prompt 148, D4).
+  // Otherwise, as before, the first building that has an active floor, or the
+  // first building if none has.
   useEffect(() => {
-    if (buildings.length > 0 && !selectedBuildingId && firstActiveBuildingId !== undefined) {
-      setSelectedBuildingId(firstActiveBuildingId ?? buildings[0].id);
-    }
+    if (selectedBuildingId) return;
+    const start = startingChoice(readRememberedFloor(browserStore), buildings.map((b) => b.id), firstActiveBuildingId);
+    if (!start) return;
+    setSelectedBuildingId(start.buildingId);
+    setSelectedFloorId(start.floorId);
   }, [buildings, selectedBuildingId, firstActiveBuildingId]);
 
+  // Only a choice made here is kept; a fallback isn't written back.
   const handleBuildingChange = (id: string) => {
     setSelectedBuildingId(id);
     setSelectedFloorId(null);
+    writeRememberedFloor(browserStore, { buildingId: id, floorId: null });
+  };
+
+  const handleFloorChange = (id: string) => {
+    setSelectedFloorId(id);
+    if (selectedBuildingId) writeRememberedFloor(browserStore, { buildingId: selectedBuildingId, floorId: id });
   };
 
   const isLoading = buildingsLoading || floorsLoading || (buildings.length > 0 && !selectedBuildingId);
@@ -114,7 +132,7 @@ export default function FloorMapArea() {
             selectedId={displayedFloor?.id ?? null}
             getId={(f) => f.id}
             getLabel={(f) => f.name}
-            onSelect={setSelectedFloorId}
+            onSelect={handleFloorChange}
             placeholder="Select Floor"
           />
         )}

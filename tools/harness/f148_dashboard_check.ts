@@ -17,6 +17,15 @@
 //   7  the filter in UTC+8 and in UTC: Today, Last 7 days (today and the 6 days before),
 //      On a date; an unreadable time passes only All dates; the order given is kept
 //
+// D4, the dashboard's building and floor (frontend/utils/dashboardFloor.ts):
+//   8  the localStorage value: its key, a round trip, malformed values read as none (a bad
+//      floor ID keeps the building); storage that is blocked, throws or is full never
+//      throws, and reads as none
+//   9  the starting choice: the remembered building and floor while the building is
+//      listed, else the first building with an active floor (or the first building),
+//      waiting while that isn't known; the floor shown: the chosen one while active,
+//      else the building's first active floor
+//
 // Run with Node, which strips the types itself (Node 23.6 or later; this PC has 24):
 //   node tools/harness/f148_dashboard_check.ts
 // (from PowerShell on this PC: Node isn't on Git Bash's PATH). Exit 1 on a failure.
@@ -28,6 +37,11 @@ import {
 import type { HoverPosition } from "../../frontend/utils/workerHover.ts";
 import { addDays, filterByDate, localDateKey, matchesDate, sortAlerts } from "../../frontend/utils/alertOrder.ts";
 import type { DateFilter } from "../../frontend/utils/alertOrder.ts";
+import {
+  DASHBOARD_FLOOR_KEY, parseRememberedFloor, readRememberedFloor, serialiseRememberedFloor, shownFloor, startingChoice,
+  writeRememberedFloor,
+} from "../../frontend/utils/dashboardFloor.ts";
+import type { KeyValueStore } from "../../frontend/utils/dashboardFloor.ts";
 
 const results: { check: number; name: string; ok: boolean }[] = [];
 
@@ -154,6 +168,54 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
   const kept = ids(filterByDate(list, { kind: "last7" }, now, "Etc/GMT-8"));
   check(7, "the filter in UTC+8 and UTC: Today, Last 7 days, On a date; unreadable only under All; order kept",
     wrong.length === 0 && kept === "b,c,a,c2", `${cases.length - wrong.length} of ${cases.length} cases${wrong.length ? `; wrong: ${wrong.join("; ")}` : ""}; last 7 days keeps ${kept}`);
+}
+
+// ---- D4: the dashboard's building and floor ---------------------------------------------
+{
+  // Made-up IDs: "bldg-1", "floor-a" and so on.
+  const v = { buildingId: "bldg-1", floorId: "floor-b" };
+  const bad = [null, undefined, "", "garbage", "{}", "[]", "null", '{"buildingId":5}', '{"buildingId":""}', '"bldg-1"'];
+  const badRead = bad.map((r) => parseRememberedFloor(r as string | null));
+  const dropFloor = parseRememberedFloor('{"buildingId":"bldg-1","floorId":7}');
+
+  const mem = new Map<string, string>();
+  const fake: KeyValueStore = { getItem: (k) => mem.get(k) ?? null, setItem: (k, val) => { mem.set(k, val); } };
+  writeRememberedFloor(() => fake, v);
+  const roundTrip = readRememberedFloor(() => fake);
+  const blocked = () => { throw new Error("SecurityError: storage is blocked"); };
+  const throwing: KeyValueStore = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("QuotaExceededError"); } };
+  let threw = false;
+  let blockedRead: unknown = "unset", throwingRead: unknown = "unset";
+  try {
+    blockedRead = readRememberedFloor(blocked);
+    throwingRead = readRememberedFloor(() => throwing);
+    writeRememberedFloor(blocked, v);
+    writeRememberedFloor(() => throwing, v);
+    writeRememberedFloor(() => null, v);
+  } catch { threw = true; }
+  check(8, "the stored value: its key, a round trip, malformed values as none, and storage that fails never throws",
+    DASHBOARD_FLOOR_KEY === "skye-dashboard-floor" && mem.has(DASHBOARD_FLOOR_KEY)
+      && same(roundTrip, v) && same(parseRememberedFloor(serialiseRememberedFloor(v)), v)
+      && badRead.every((x) => x === null) && same(dropFloor, { buildingId: "bldg-1", floorId: null })
+      && !threw && blockedRead === null && throwingRead === null,
+    `round trip ${JSON.stringify(roundTrip)}; ${badRead.filter((x) => x === null).length} of ${bad.length} bad read as none; `
+      + `bad floor ${JSON.stringify(dropFloor)}; failing storage ${threw ? "THREW" : "no throw"}`);
+
+  const ids = ["bldg-1", "bldg-2", "bldg-3"];
+  const starts = [
+    startingChoice(v, ids, undefined),                                       // remembered, listed: no wait
+    startingChoice({ buildingId: "gone", floorId: "floor-x" }, ids, "bldg-2"),  // building gone: first with an active floor
+    startingChoice({ buildingId: "gone", floorId: null }, ids, undefined),    // gone, and that isn't known yet: wait
+    startingChoice(null, ids, null),                                         // nothing kept, no active floor: the first building
+    startingChoice(null, [], "bldg-2"),                                      // no buildings: nothing
+  ];
+  const floors = [{ id: "floor-a" }, { id: "floor-b" }];
+  const shown = [shownFloor(floors, "floor-b")?.id, shownFloor(floors, "floor-inactive")?.id, shownFloor(floors, null)?.id,
+    shownFloor([], "floor-b")];
+  check(9, "the start: remembered while listed, else the first with an active floor, waiting while unknown; the floor shown falls back to the first active",
+    same(starts, [v, { buildingId: "bldg-2", floorId: null }, undefined, { buildingId: "bldg-1", floorId: null }, undefined])
+      && same(shown, ["floor-b", "floor-a", "floor-a", null]),
+    `${JSON.stringify(starts)} | ${JSON.stringify(shown)}`);
 }
 
 const failed = results.filter((r) => !r.ok).length;
