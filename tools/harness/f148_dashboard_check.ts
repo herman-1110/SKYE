@@ -26,6 +26,16 @@
 //      waiting while that isn't known; the floor shown: the chosen one while active,
 //      else the building's first active floor
 //
+// D5, recalibrating (frontend/utils/calibrationScale.ts):
+//  10  a suggested distance saved untouched keeps px/m exactly and stores the distance
+//      unrounded, where the old arithmetic (copied in) moved px/m; the same number typed
+//      again is untouched; an edited distance or a moved point recomputes, rounded to 0.01
+//  11  a stored calibration saved with the same points and distance keeps px/m exactly,
+//      even where the points over the distance don't give it to the last bit; a moved
+//      point or an edited distance recomputes; no baseline (a first calibration)
+//      recomputes; nothing to save without a line or a distance above 0
+//  12  the box shows metres to the centimetre
+//
 // Run with Node, which strips the types itself (Node 23.6 or later; this PC has 24):
 //   node tools/harness/f148_dashboard_check.ts
 // (from PowerShell on this PC: Node isn't on Git Bash's PATH). Exit 1 on a failure.
@@ -42,6 +52,8 @@ import {
   writeRememberedFloor,
 } from "../../frontend/utils/dashboardFloor.ts";
 import type { KeyValueStore } from "../../frontend/utils/dashboardFloor.ts";
+import { calibrationToSave, distanceText, storedBaseline, suggestedBaseline } from "../../frontend/utils/calibrationScale.ts";
+import type { CalPoint } from "../../frontend/utils/calibrationScale.ts";
 
 const results: { check: number; name: string; ok: boolean }[] = [];
 
@@ -216,6 +228,58 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
     same(starts, [v, { buildingId: "bldg-2", floorId: null }, undefined, { buildingId: "bldg-1", floorId: null }, undefined])
       && same(shown, ["floor-b", "floor-a", "floor-a", null]),
     `${JSON.stringify(starts)} | ${JSON.stringify(shown)}`);
+}
+
+// ---- D5: recalibrating ------------------------------------------------------------------
+{
+  // A made-up floor: an 800 x 600 image at 36.5 px/m, and a short line on it.
+  const W = 800, H = 600, SCALE = 36.5;
+  const pxBetween = (p: CalPoint, q: CalPoint) => Math.hypot((q.px - p.px) * W, (q.py - p.py) * H);
+  const A = { px: 0.3, py: 0.4 }, B = { px: 0.36, py: 0.43 }, B2 = { px: 0.37, py: 0.43 };
+  const px = pxBetween(A, B);                                   // about 51.26 px
+  // The arithmetic before Prompt 148, copied in: the box's text over the line, rounded to 0.01.
+  const oldSave = (text: string, pixels: number) => Math.round((pixels / parseFloat(text)) * 100) / 100;
+
+  const sug = suggestedBaseline(A, B, px, SCALE);
+  const untouched = calibrationToSave(A, B, sug.text, px, sug);
+  const retyped = calibrationToSave(A, B, `${sug.text}0`, px, sug);   // "1.40" for "1.4"
+  const edited = calibrationToSave(A, B, "1.5", px, sug);
+  const moved = calibrationToSave(A, B2, sug.text, pxBetween(A, B2), sug);
+  const before = oldSave(sug.text, px);
+  check(10, "a suggestion saved untouched keeps px/m and stores the distance unrounded; an edit or a moved point recomputes",
+    sug.text === "1.4" && before !== SCALE
+      && same(untouched, { scale: SCALE, distanceM: px / SCALE, kept: true }) && untouched!.distanceM !== 1.4
+      && retyped?.kept === true && retyped.scale === SCALE
+      && same(edited, { scale: oldSave("1.5", px), distanceM: 1.5, kept: false })
+      && moved?.kept === false && moved.scale === oldSave(sug.text, pxBetween(A, B2)),
+    `suggested ${sug.text} m (exact ${sug.distanceM.toFixed(5)}); untouched keeps ${untouched?.scale} where the old arithmetic gave ${before}; `
+      + `edited 1.5 -> ${edited?.scale}; moved B -> ${moved?.scale}`);
+
+  // A stored calibration whose px/m is the rounded ratio, as every save before this one was.
+  const C = { px: 0.12, py: 0.2 }, D = { px: 0.61, py: 0.58 };
+  const pxCD = pxBetween(C, D);
+  const storedScale = oldSave("9.73", pxCD);
+  const st = storedBaseline(C, D, 9.73, storedScale);
+  const same1 = calibrationToSave(C, D, st.text, pxCD, st);
+  const unrounded = storedBaseline(C, D, pxCD / 41.2, 41.2);        // a suggestion's distance, stored exactly
+  const same2 = calibrationToSave(C, D, unrounded.text, pxCD, unrounded);
+  const movedC = calibrationToSave({ px: 0.13, py: 0.2 }, D, st.text, pxBetween({ px: 0.13, py: 0.2 }, D), st);
+  const editedD = calibrationToSave(C, D, "10", pxCD, st);
+  const first = calibrationToSave(C, D, "9.73", pxCD, null);
+  const none = ["", "0", "-1", "abc", "Infinity"].map((t) => calibrationToSave(C, D, t, pxCD, st));
+  const noLine = calibrationToSave(C, D, "9.73", 0, st);
+  check(11, "a stored calibration saved as it is keeps px/m exactly; a moved point, an edit or no baseline recomputes; nothing to save without a line or distance",
+    pxCD / 9.73 !== storedScale
+      && same(same1, { scale: storedScale, distanceM: 9.73, kept: true })
+      && unrounded.text === distanceText(pxCD / 41.2) && same(same2, { scale: 41.2, distanceM: pxCD / 41.2, kept: true })
+      && movedC?.kept === false && editedD?.kept === false && editedD.scale === oldSave("10", pxCD)
+      && same(first, { scale: storedScale, distanceM: 9.73, kept: false })
+      && none.every((x) => x === null) && noLine === null,
+    `stored ${storedScale} (the line over 9.73 m is ${(pxCD / 9.73).toFixed(6)}) kept as ${same1?.scale}; unrounded ${unrounded.text} m kept 41.2; `
+      + `moved -> ${movedC?.scale}, edited -> ${editedD?.scale}, first -> ${first?.scale}`);
+
+  const texts = [distanceText(1.40449), distanceText(2), distanceText(1.8057), distanceText(12.344), distanceText(0.996)];
+  check(12, "the box shows metres to the centimetre", same(texts, ["1.4", "2", "1.81", "12.34", "1"]), JSON.stringify(texts));
 }
 
 const failed = results.filter((r) => !r.ok).length;

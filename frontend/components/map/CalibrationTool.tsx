@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { backendSentence, updateFloorScale } from "@/services/floorService";
 import { toast } from "@/store/toastStore";
 import type { FloorRecord } from "@/types/floor";
+import { calibrationToSave, distanceText, storedBaseline, suggestedBaseline, type DistanceBaseline } from "@/utils/calibrationScale";
 
 // Points stored as fractions (0.0–1.0) of the natural image dimensions.
 // Independent of how the canvas is displayed — zoom/pan/resize safe.
@@ -11,10 +12,10 @@ interface Point { px: number; py: number; }
 
 // The floor's last calibration, if it has a usable one (Prompt 142, D3):
 // Recalibrate then opens on it, at step 3.
-function storedCalibration(floor: FloorRecord): { a: Point; b: Point; distance: string } | null {
+function storedCalibration(floor: FloorRecord): { a: Point; b: Point; distanceM: number } | null {
   const c = floor.calibration;
   if (!c?.a || !c?.b || typeof c.distance_m !== "number") return null;
-  return { a: { px: c.a.x_pct, py: c.a.y_pct }, b: { px: c.b.x_pct, py: c.b.y_pct }, distance: String(c.distance_m) };
+  return { a: { px: c.a.x_pct, py: c.a.y_pct }, b: { px: c.b.x_pct, py: c.b.y_pct }, distanceM: c.distance_m };
 }
 
 interface Props {
@@ -30,10 +31,20 @@ export default function CalibrationTool({ buildingId, floor, onClose, onCalibrat
   const [pointA, setPointA] = useState<Point | null>(stored?.a ?? null);
   const [pointB, setPointB] = useState<Point | null>(stored?.b ?? null);
   const [cursorPos, setCursorPos] = useState<Point | null>(null);
-  const [realDistance, setRealDistance] = useState(stored?.distance ?? "");
-  // The distance the floor's current scale gives for A–B, filled in for a
-  // floor with a scale but no stored points (Prompt 142, D3).
+  // The stored distance is shown to the centimetre; it may be a suggestion's
+  // unrounded one (Prompt 148, D5).
+  const [realDistance, setRealDistance] = useState(stored ? distanceText(stored.distanceM) : "");
+  // The distance the floor's current scale gives for A–B, filled in once both
+  // points are placed on a floor with a scale and an empty box: one with no
+  // stored points (Prompt 142, D3), or any after Reset Points (Prompt 148).
   const [suggestedDistance, setSuggestedDistance] = useState<string | null>(null);
+  // What the box was filled with, its exact distance and the px/m it goes
+  // with: saving it untouched keeps that px/m (Prompt 148, D5). At first, the
+  // stored calibration with the floor's px/m.
+  const [baseline, setBaseline] = useState<DistanceBaseline | null>(() => {
+    const scale = floor.scale_pixels_per_meter;
+    return stored && scale ? storedBaseline(stored.a, stored.b, stored.distanceM, scale) : null;
+  });
   const [saving, setSaving] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   // CSS-pixel bounds of the rendered image inside the canvas (objectFit: contain adds letterbox).
@@ -185,16 +196,18 @@ export default function CalibrationTool({ buildingId, floor, onClose, onCalibrat
     if (step === 1) { setPointA(pt); setStep(2); }
     else {
       setPointB(pt); setStep(3); setCursorPos(null);
-      // A floor with a scale but no stored points (every floor calibrated
-      // before Prompt 142): start from the distance that scale gives for
-      // A–B, so saving it unchanged keeps the scale as it is.
+      // A floor with a scale and an empty box (no stored points, or after
+      // Reset Points): start from the distance that scale gives for A–B. The
+      // box shows it to the centimetre, and saving it unchanged keeps the
+      // scale exactly, the distance stored unrounded (Prompt 148, D5).
       const img = imgRef.current;
       const current = floor.scale_pixels_per_meter;
       if (pointA && img && current && !realDistance) {
         const px = Math.hypot((pt.px - pointA.px) * img.naturalWidth, (pt.py - pointA.py) * img.naturalHeight);
-        const suggested = String(Math.round((px / current) * 100) / 100);
-        setRealDistance(suggested);
-        setSuggestedDistance(suggested);
+        const suggested = suggestedBaseline(pointA, pt, px, current);
+        setRealDistance(suggested.text);
+        setSuggestedDistance(suggested.text);
+        setBaseline(suggested);
       }
     }
   };
@@ -206,7 +219,7 @@ export default function CalibrationTool({ buildingId, floor, onClose, onCalibrat
 
   const handleRedo = () => {
     // Only reset calibration points — does NOT touch floor.url or imgLoaded
-    setStep(1); setPointA(null); setPointB(null); setCursorPos(null); setRealDistance(""); setSuggestedDistance(null);
+    setStep(1); setPointA(null); setPointB(null); setCursorPos(null); setRealDistance(""); setSuggestedDistance(null); setBaseline(null);
   };
 
   // Natural-pixel distance — independent of display scale, used for px/m calculation
@@ -218,26 +231,24 @@ export default function CalibrationTool({ buildingId, floor, onClose, onCalibrat
     return Math.sqrt((bx - ax) ** 2 + (by - ay) ** 2);
   })();
 
-  const parsedDist = parseFloat(realDistance);
-  const calculatedScale =
-    realDistance && parsedDist > 0 && pixelDistance > 0
-      ? pixelDistance / parsedDist
-      : null;
+  // The px/m Save sends and the distance stored with it: the baseline's,
+  // exactly, while its points and distance are unchanged; otherwise worked
+  // out from the box and rounded to 0.01, as before (Prompt 148, D5).
+  const toSave = pointA && pointB ? calibrationToSave(pointA, pointB, realDistance, pixelDistance, baseline) : null;
 
   const handleSave = async () => {
-    if (!calculatedScale || calculatedScale <= 0 || !pointA || !pointB) return;
+    if (!toSave || !pointA || !pointB) return;
     setSaving(true);
     try {
-      const rounded = Math.round(calculatedScale * 100) / 100;
       // The points and the distance go with the scale, so the next
       // Recalibrate opens on them (Prompt 142, D3).
-      await updateFloorScale(buildingId, floor.id, rounded, {
+      await updateFloorScale(buildingId, floor.id, toSave.scale, {
         a: { x_pct: pointA.px, y_pct: pointA.py },
         b: { x_pct: pointB.px, y_pct: pointB.py },
-        distance_m: parsedDist,
+        distance_m: toSave.distanceM,
       });
-      toast.success(`Floor calibrated: ${calculatedScale.toFixed(1)} px/m`);
-      onCalibrated?.(calculatedScale);
+      toast.success(`Floor calibrated: ${toSave.scale.toFixed(2)} px/m`);
+      onCalibrated?.(toSave.scale);
       onClose();
     } catch (err: unknown) {
       toast.error(backendSentence(err) ?? "Calibration save failed. Please try again.");
@@ -602,9 +613,9 @@ export default function CalibrationTool({ buildingId, floor, onClose, onCalibrat
                 <p className="font-mono text-[9px] text-s-muted tracking-widest uppercase mb-1">Scale</p>
                 <p
                   className="font-mono text-sm font-bold"
-                  style={{ color: calculatedScale ? "#f59e0b" : "var(--text-secondary)" }}
+                  style={{ color: toSave ? "#f59e0b" : "var(--text-secondary)" }}
                 >
-                  {calculatedScale ? `${calculatedScale.toFixed(2)} px/m` : "— px/m"}
+                  {toSave ? `${toSave.scale.toFixed(2)} px/m` : "— px/m"}
                 </p>
               </div>
             </div>
@@ -626,7 +637,7 @@ export default function CalibrationTool({ buildingId, floor, onClose, onCalibrat
             {step === 3 && (
               <button
                 onClick={handleSave}
-                disabled={saving || !calculatedScale || parsedDist <= 0 || parsedDist > 10_000}
+                disabled={saving || !toSave || toSave.distanceM > 10_000}
                 className="py-2.5 px-4 rounded-lg font-bold text-xs hover:opacity-90 disabled:opacity-40 transition-opacity flex items-center justify-center gap-1.5"
                 style={{ background: "#f59e0b", color: "#000" }}
               >
