@@ -58,6 +58,12 @@
 //      no time string, and show no "UTC" outside comments (a source scan; attribute
 //      values such as title={...} are allowed)
 //
+// The Alerts page's ?id= link (Herman, 22 Nov; frontend/utils/alertLink.ts):
+//  19  no link: nothing; before the alerts load: wait; then the alert with that exact ID
+//      on its tab (active or resolved), or nothing when there's no such alert
+//  20  the page reads useSearchParams under a Suspense boundary, as the login page does,
+//      and the store marks the alerts loaded with their first snapshot (a source check)
+//
 // Run with Node, which strips the types itself (Node 23.6 or later; this PC has 24):
 //   node tools/harness/f148_dashboard_check.ts
 // (from PowerShell on this PC: Node isn't on Git Bash's PATH). Exit 1 on a failure.
@@ -78,6 +84,7 @@ import { calibrationToSave, distanceText, storedBaseline, suggestedBaseline } fr
 import type { CalPoint } from "../../frontend/utils/calibrationScale.ts";
 import { FALLBACK_ASPECT, liveViewAspect } from "../../frontend/utils/liveViewShape.ts";
 import { alertDateTime, alertTimeOfDay } from "../../frontend/utils/alertTime.ts";
+import { linkedAlert } from "../../frontend/utils/alertLink.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -413,6 +420,46 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
   }
   check(18, "no page prints a stored time as it is, slices one, or shows UTC (source scan of the .tsx files)",
     files.length > 20 && hits.length === 0, `${files.length} files scanned; ${hits.length ? `found: ${hits.join("; ")}` : "none found"}`);
+}
+
+// ---- The Alerts page's ?id= link -------------------------------------------------------------
+{
+  // Made-up alerts; IDs are short words, not UUIDs.
+  const open = { alert_id: "alert-open", resolved: false };
+  const closed = { alert_id: "alert-closed", resolved: true };
+  const list = [null, open, undefined, closed, { alert_id: "alert-open-2", resolved: false }];
+  const got = {
+    noLink: linkedAlert(null, list, true).kind,
+    emptyLink: linkedAlert("", list, true).kind,
+    loading: linkedAlert("alert-open", list, false).kind,
+    active: linkedAlert("alert-open", list, true),
+    resolved: linkedAlert("alert-closed", list, true),
+    missing: linkedAlert("alert-gone", list, true).kind,
+    prefix: linkedAlert("alert", list, true).kind,
+    emptyList: linkedAlert("alert-open", [], true).kind,
+  };
+  check(19, "the link: nothing without one, wait until loaded, then the alert on its tab, or nothing if it isn't there",
+    got.noLink === "none" && got.emptyLink === "none" && got.loading === "wait"
+      && got.active.kind === "select" && got.active.alert === open && got.active.tab === "active"
+      && got.resolved.kind === "select" && got.resolved.alert === closed && got.resolved.tab === "resolved"
+      && got.missing === "none" && got.prefix === "none" && got.emptyList === "none",
+    JSON.stringify({ ...got, active: got.active.kind === "select" ? `${got.active.alert.alert_id} on ${got.active.tab}` : got.active.kind,
+      resolved: got.resolved.kind === "select" ? `${got.resolved.alert.alert_id} on ${got.resolved.tab}` : got.resolved.kind }));
+
+  const FRONTEND = fileURLToPath(new URL("../../frontend/", import.meta.url));
+  const page = readFileSync(join(FRONTEND, "app/dashboard/alerts/page.tsx"), "utf8").replace(/\r\n/g, "\n");
+  const store = readFileSync(join(FRONTEND, "store/dashboardStore.ts"), "utf8");
+  const start = page.indexOf("export default function AlertsPage(");
+  const end = start < 0 ? -1 : page.indexOf("\n}\n", start);
+  const wrapper = start < 0 || end < 0 ? "" : page.slice(start, end);
+  const rest = start < 0 || end < 0 ? page : page.slice(0, start) + page.slice(end);
+  const ok = wrapper.includes("<Suspense") && !wrapper.includes("useSearchParams(") && rest.includes("useSearchParams(")
+    && /setAlerts:\s*\(alerts\)\s*=>\s*set\(\{\s*alerts,\s*alertsLoaded:\s*true\s*\}\)/.test(store)
+    && /alertsLoaded:\s*false/.test(store);
+  check(20, "useSearchParams sits under the page's Suspense boundary, and the store marks the alerts loaded",
+    ok, `wrapper ${wrapper ? "found" : "MISSING"}, Suspense in it: ${wrapper.includes("<Suspense")}, `
+      + `useSearchParams outside it: ${rest.includes("useSearchParams(") && !wrapper.includes("useSearchParams(")}, `
+      + `store flag: ${/alertsLoaded:\s*true/.test(store)}`);
 }
 
 const failed = results.filter((r) => !r.ok).length;

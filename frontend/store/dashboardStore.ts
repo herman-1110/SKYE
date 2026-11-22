@@ -9,6 +9,9 @@ interface DashboardState {
   // live subscriptions (populated by DataSubscriptions in layout)
   positions: Record<string, PositionRecord>;
   alerts: Record<string, AlertRecord>;
+  // True once the first /alerts snapshot has arrived, so a page can tell
+  // "no such alert" from "not loaded yet" (Prompt 148, the Alerts page's ?id=)
+  alertsLoaded: boolean;
   selectedWorkerId: string | null;
   activeShiftId: string | null;
   setPositions: (positions: Record<string, PositionRecord>) => void;
@@ -32,10 +35,11 @@ interface DashboardState {
 export const useDashboardStore = create<DashboardState>((set) => ({
   positions: {},
   alerts: {},
+  alertsLoaded: false,
   selectedWorkerId: null,
   activeShiftId: null,
   setPositions: (positions) => set({ positions }),
-  setAlerts: (alerts) => set({ alerts }),
+  setAlerts: (alerts) => set({ alerts, alertsLoaded: true }),
   setSelectedWorker: (selectedWorkerId) => set({ selectedWorkerId }),
   setActiveShift: (activeShiftId) => set({ activeShiftId }),
 

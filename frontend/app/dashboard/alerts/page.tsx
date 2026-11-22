@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useDashboardStore } from "@/store/dashboardStore";
 import AlertList from "@/components/alerts/AlertList";
 import FeedbackForm from "@/components/alerts/FeedbackForm";
@@ -7,6 +8,7 @@ import SelectDropdown from "@/components/shared/SelectDropdown";
 import { deleteAlert } from "@/services/alertService";
 import type { AlertRecord } from "@/types/alert";
 import { filterByDate, localDateKey, type AlertOrder, type DateFilter } from "@/utils/alertOrder";
+import { linkedAlert } from "@/utils/alertLink";
 
 // The date filter's choices (Prompt 148, D2). Dates are this browser's local dates.
 const DATE_CHOICES: { id: DateFilter["kind"]; label: string }[] = [
@@ -16,8 +18,19 @@ const DATE_CHOICES: { id: DateFilter["kind"]; label: string }[] = [
   { id: "on",    label: "On a date" },
 ];
 
+// useSearchParams() must sit under a Suspense boundary for Next 15 to
+// prerender this page, as on the login page.
 export default function AlertsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AlertsView />
+    </Suspense>
+  );
+}
+
+function AlertsView() {
   const alerts = useDashboardStore((s) => s.alerts);
+  const alertsLoaded = useDashboardStore((s) => s.alertsLoaded);
   const [selected, setSelected] = useState<AlertRecord | null>(null);
   const [tab, setTab] = useState<"active" | "resolved">("active");
   const [search, setSearch] = useState("");
@@ -25,6 +38,23 @@ export default function AlertsPage() {
   // Not remembered: every visit starts at all dates, newest first (D2.4)
   const [dateFilter, setDateFilter] = useState<DateFilter>({ kind: "all" });
   const [order, setOrder] = useState<AlertOrder>("newest");
+
+  // The dashboard's Active Alerts links here as ?id=<alert_id>. Once the alerts
+  // have loaded, that alert is selected, on the tab it's in. If it isn't
+  // there, nothing is selected and no filter changes. Each link is acted on
+  // once, so later snapshots don't take the selection back (Prompt 148).
+  const linkId = useSearchParams().get("id");
+  const linkHandled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkId || linkHandled.current === linkId) return;
+    const link = linkedAlert(linkId, Object.values(alerts) as AlertRecord[], alertsLoaded);
+    if (link.kind === "wait") return;
+    linkHandled.current = linkId;
+    if (link.kind === "select") {
+      setTab(link.tab);
+      setSelected(link.alert);
+    }
+  }, [linkId, alerts, alertsLoaded]);
 
   const today = localDateKey(Date.now());
   const chooseDates = (kind: string) => {
