@@ -36,6 +36,12 @@
 //      recomputes; nothing to save without a line or a distance above 0
 //  12  the box shows metres to the centimetre
 //
+// D7, the camera live view's box (frontend/utils/liveViewShape.ts):
+//  13  the box's shape: the stream's own width and height, else 16:9 (unknown, zero, NaN,
+//      Infinity, not a number)
+//  14  at the stream's shape, at two widths, a contained video leaves no black and a
+//      covering one crops nothing, for both streams; a 16:9 box leaves the strips seen
+//
 // Run with Node, which strips the types itself (Node 23.6 or later; this PC has 24):
 //   node tools/harness/f148_dashboard_check.ts
 // (from PowerShell on this PC: Node isn't on Git Bash's PATH). Exit 1 on a failure.
@@ -54,6 +60,7 @@ import {
 import type { KeyValueStore } from "../../frontend/utils/dashboardFloor.ts";
 import { calibrationToSave, distanceText, storedBaseline, suggestedBaseline } from "../../frontend/utils/calibrationScale.ts";
 import type { CalPoint } from "../../frontend/utils/calibrationScale.ts";
+import { FALLBACK_ASPECT, liveViewAspect } from "../../frontend/utils/liveViewShape.ts";
 
 const results: { check: number; name: string; ok: boolean }[] = [];
 
@@ -280,6 +287,42 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 
   const texts = [distanceText(1.40449), distanceText(2), distanceText(1.8057), distanceText(12.344), distanceText(0.996)];
   check(12, "the box shows metres to the centimetre", same(texts, ["1.4", "2", "1.81", "12.34", "1"]), JSON.stringify(texts));
+}
+
+// ---- D7: the camera live view's box -------------------------------------------------------
+{
+  const shapes = [liveViewAspect(2688, 1520), liveViewAspect(848, 480), liveViewAspect(undefined, undefined),
+    liveViewAspect(0, 480), liveViewAspect(848, 0), liveViewAspect(NaN, 480), liveViewAspect(Infinity, 480),
+    liveViewAspect("2688", 1520), liveViewAspect(-848, 480)];
+  check(13, "the box's shape: the stream's own size, else 16:9",
+    FALLBACK_ASPECT === "16 / 9"
+      && same(shapes, ["2688 / 1520", "848 / 480", "16 / 9", "16 / 9", "16 / 9", "16 / 9", "16 / 9", "16 / 9", "16 / 9"]),
+    JSON.stringify(shapes));
+
+  // A box w px wide inside the border, at a CSS aspect-ratio "a / b", holding a vw x vh video.
+  const ratio = (css: string) => { const [a, b] = css.split("/").map(Number); return a / b; };
+  const fit = (w: number, css: string, vw: number, vh: number) => {
+    const h = w / ratio(css);
+    const contain = Math.min(w / vw, h / vh), cover = Math.max(w / vw, h / vh);
+    return {
+      blackSide: (w - vw * contain) / 2, blackTop: (h - vh * contain) / 2,     // per side, contained
+      cropSide: (vw * cover - w) / 2, cropTop: (vh * cover - h) / 2,           // per side, covering
+    };
+  };
+  const rows: string[] = [];
+  let ok = true;
+  // The camera panel's box is about 342 px wide inside its border; a narrow window makes it smaller.
+  for (const w of [342, 286]) {
+    for (const [vw, vh] of [[2688, 1520], [848, 480]]) {
+      const own = fit(w, liveViewAspect(vw, vh), vw, vh);
+      const old = fit(w, FALLBACK_ASPECT, vw, vh);
+      const worst = Math.max(Math.abs(own.blackSide), Math.abs(own.blackTop), Math.abs(own.cropSide), Math.abs(own.cropTop));
+      ok &&= worst < 1e-9 && old.blackSide > 0.3 && old.blackSide < 1.5 && old.blackTop === 0;
+      rows.push(`${w}px ${vw}x${vh}: own shape off by ${worst.toExponential(1)} px; 16:9 left ${old.blackSide.toFixed(2)} px black a side`);
+    }
+  }
+  check(14, "at the stream's shape nothing is black or cropped, at two widths and both streams; 16:9 left the strips seen",
+    ok, rows.join("; "));
 }
 
 const failed = results.filter((r) => !r.ok).length;

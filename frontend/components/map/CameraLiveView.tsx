@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { isAdminRole } from "@/types/user";
 import { openCCTVLiveView, type ApiError, type CCTVRecord } from "@/services/floorService";
+import { liveViewAspect } from "@/utils/liveViewShape";
 
 // Prompt 132: the live-video slot in CameraPanel. WebRTC with the signaling
 // going through the backend (Herman's decision 6), video only (decision 7).
@@ -48,6 +49,25 @@ export default function CameraLiveView({ buildingId, cctv, online }: Props) {
   const [phase, setPhase] = useState<Phase>("connecting");
   const [message, setMessage] = useState("Connecting…");
   const [attempt, setAttempt] = useState(0);
+  // The stream's own size, once the video reports it (Prompt 148, D7): the
+  // box takes its shape, so the video fills it with nothing cropped. It's read
+  // again on resize, as when HD and SD swap. Until then the box is 16:9.
+  const [streamSize, setStreamSize] = useState<{ w: number; h: number } | null>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!isAdmin || !video) return;
+    const update = () => {
+      const w = video.videoWidth, h = video.videoHeight;
+      if (w > 0 && h > 0) setStreamSize((s) => (s && s.w === w && s.h === h ? s : { w, h }));
+    };
+    video.addEventListener("loadedmetadata", update);
+    video.addEventListener("resize", update);
+    return () => {
+      video.removeEventListener("loadedmetadata", update);
+      video.removeEventListener("resize", update);
+    };
+  }, [isAdmin]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -116,26 +136,31 @@ export default function CameraLiveView({ buildingId, cctv, online }: Props) {
 
   return (
     <div>
-      <div className="relative aspect-video w-full rounded-lg overflow-hidden"
+      {/* The border is on the outer box; the inner one takes the stream's shape,
+          so the area inside the border is exactly that shape and object-cover
+          crops nothing (Prompt 148, D7) */}
+      <div className="w-full rounded-lg overflow-hidden"
            style={{ border: "1px solid var(--border)", background: "#000" }}>
-        <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-contain" />
-        {phase !== "live" && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center px-4"
-               style={{ background: "var(--bg-elevated)" }}>
-            {phase === "connecting" && (
-              <span className="h-3 w-3 rounded-full border-2 border-s-muted border-t-transparent animate-spin" />
-            )}
-            <span className={`text-xs ${phase === "error" ? "text-s-danger" : "text-s-muted"}`}>{message}</span>
-            {phase === "error" && (
-              <button
-                onClick={() => setAttempt((n) => n + 1)}
-                className="px-2.5 py-1 rounded-lg bg-s-elevated border border-s-border text-[10px] font-mono text-s-muted hover:text-s-text transition-colors"
-              >
-                Try again
-              </button>
-            )}
-          </div>
-        )}
+        <div className="relative w-full" style={{ aspectRatio: liveViewAspect(streamSize?.w, streamSize?.h) }}>
+          <video ref={videoRef} autoPlay muted playsInline className="absolute inset-0 w-full h-full object-cover" />
+          {phase !== "live" && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center px-4"
+                 style={{ background: "var(--bg-elevated)" }}>
+              {phase === "connecting" && (
+                <span className="h-3 w-3 rounded-full border-2 border-s-muted border-t-transparent animate-spin" />
+              )}
+              <span className={`text-xs ${phase === "error" ? "text-s-danger" : "text-s-muted"}`}>{message}</span>
+              {phase === "error" && (
+                <button
+                  onClick={() => setAttempt((n) => n + 1)}
+                  className="px-2.5 py-1 rounded-lg bg-s-elevated border border-s-border text-[10px] font-mono text-s-muted hover:text-s-text transition-colors"
+                >
+                  Try again
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
       <div className="flex items-center gap-2 mt-2">
         <span className="font-mono text-[10px] tracking-widest uppercase text-s-muted">
