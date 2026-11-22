@@ -9,6 +9,14 @@
 //      added, two beacons on the same spot are both returned, in order
 //   4  the approximate line: "1 AP" or "2 APs" from heard_by, "1–2 APs" without a usable one
 //
+// D2, the alerts' order and the date filter (frontend/utils/alertOrder.ts):
+//   5  newest first by default, or oldest first; an unreadable timestamp last in both;
+//      the same millisecond ordered by the stored microseconds; the input left as it was
+//   6  local dates: the same moment is a different day in UTC and in UTC+8; whole days
+//      added across a month's and a year's end
+//   7  the filter in UTC+8 and in UTC: Today, Last 7 days (today and the 6 days before),
+//      On a date; an unreadable time passes only All dates; the order given is kept
+//
 // Run with Node, which strips the types itself (Node 23.6 or later; this PC has 24):
 //   node tools/harness/f148_dashboard_check.ts
 // (from PowerShell on this PC: Node isn't on Git Bash's PATH). Exit 1 on a failure.
@@ -18,6 +26,8 @@ import {
   MIN_HIT_RADIUS_PX, approximateLine, beaconsUnderCursor, heardByLabel, hitRadiusPx, markerPixel,
 } from "../../frontend/utils/workerHover.ts";
 import type { HoverPosition } from "../../frontend/utils/workerHover.ts";
+import { addDays, filterByDate, localDateKey, matchesDate, sortAlerts } from "../../frontend/utils/alertOrder.ts";
+import type { DateFilter } from "../../frontend/utils/alertOrder.ts";
 
 const results: { check: number; name: string; ok: boolean }[] = [];
 
@@ -91,6 +101,59 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
         && line === "~approximate · ±2.3m (2 APs)",
       `${JSON.stringify(labels)} ${line}`);
   }
+}
+
+// ---- D2: the alerts' order and the date filter -----------------------------------------
+{
+  // Made-up alerts in the stored shape (UTC, microseconds). IDs are short words, not UUIDs.
+  const A = (id: string, timestamp: unknown) => ({ alert_id: id, timestamp });
+  const list = [
+    A("b", "2026-11-20T09:00:00.000000+00:00"),
+    A("bad", "not a time"),
+    A("c", "2026-11-22T11:04:42.123456+00:00"),
+    A("none", undefined),
+    A("a", "2026-11-18T23:59:59.999999+00:00"),
+    A("c2", "2026-11-22T11:04:42.123900+00:00"),   // same millisecond as c, later microseconds
+    A("num", 1795322215300),
+  ];
+  const before = JSON.stringify(list);
+  const ids = (xs: { alert_id: string }[]) => xs.map((x) => x.alert_id).join(",");
+  const newest = ids(sortAlerts(list));
+  const oldest = ids(sortAlerts(list, "oldest"));
+  check(5, "newest first by default, oldest first on request; unreadable last in both; microseconds break a tie",
+    newest === "c2,c,b,a,bad,none,num" && oldest === "a,b,c,c2,bad,none,num" && JSON.stringify(list) === before,
+    `newest ${newest} | oldest ${oldest}`);
+
+  const t = Date.parse("2026-11-21T17:30:00Z");    // 22 Nov 01:30 in UTC+8, still 21 Nov in UTC
+  const keys = [localDateKey(t, "UTC"), localDateKey(t, "Etc/GMT-8"),
+    addDays("2026-11-30", 1), addDays("2026-12-31", 1), addDays("2026-11-03", -6), addDays("2024-03-01", -1)];
+  check(6, "local dates: one moment, two days in UTC and UTC+8; whole days across a month's and a year's end",
+    JSON.stringify(keys) === JSON.stringify(["2026-11-21", "2026-11-22", "2026-12-01", "2027-01-01", "2026-10-28", "2024-02-29"]),
+    JSON.stringify(keys));
+
+  // Now: 22 Nov 2026 at 13:00 in UTC+8 (05:00 UTC).
+  const now = Date.parse("2026-11-22T05:00:00Z");
+  const at = (iso: string) => `${iso}+00:00`;
+  const cases: [string, DateFilter, string, boolean][] = [
+    // [time zone, filter, alert time (UTC), passes?]
+    ["Etc/GMT-8", { kind: "today" }, at("2026-11-21T16:00:00.000000"), true],    // 22 Nov 00:00 local
+    ["Etc/GMT-8", { kind: "today" }, at("2026-11-21T15:59:59.999999"), false],   // 21 Nov 23:59 local
+    ["UTC",       { kind: "today" }, at("2026-11-21T16:00:00.000000"), false],   // still 21 Nov in UTC
+    ["Etc/GMT-8", { kind: "last7" }, at("2026-11-15T16:00:00.000000"), true],    // 16 Nov local: today - 6
+    ["Etc/GMT-8", { kind: "last7" }, at("2026-11-15T15:59:59.000000"), false],   // 15 Nov local: today - 7
+    ["Etc/GMT-8", { kind: "last7" }, at("2026-11-22T16:00:00.000000"), false],   // 23 Nov local: tomorrow
+    ["Etc/GMT-8", { kind: "on", date: "2026-11-19" }, at("2026-11-19T10:00:00.000000"), true],
+    ["Etc/GMT-8", { kind: "on", date: "2026-11-19" }, at("2026-11-19T16:30:00.000000"), false],   // 20 Nov local
+    ["UTC",       { kind: "on", date: "2026-11-19" }, at("2026-11-19T16:30:00.000000"), true],
+    ["Etc/GMT-8", { kind: "all" }, "not a time", true],
+    ["Etc/GMT-8", { kind: "today" }, "not a time", false],
+    ["Etc/GMT-8", { kind: "last7" }, "", false],
+  ];
+  const wrong = cases.filter(([tz, f, ts, want]) => matchesDate(ts, f, now, tz) !== want)
+    .map(([tz, f, ts]) => `${tz} ${f.kind} ${ts}`);
+  const kept = ids(filterByDate(list, { kind: "last7" }, now, "Etc/GMT-8"));
+  check(7, "the filter in UTC+8 and UTC: Today, Last 7 days, On a date; unreadable only under All; order kept",
+    wrong.length === 0 && kept === "b,c,a,c2", `${cases.length - wrong.length} of ${cases.length} cases${wrong.length ? `; wrong: ${wrong.join("; ")}` : ""}; last 7 days keeps ${kept}`);
 }
 
 const failed = results.filter((r) => !r.ok).length;

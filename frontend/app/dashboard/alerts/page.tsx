@@ -3,8 +3,18 @@ import { useState } from "react";
 import { useDashboardStore } from "@/store/dashboardStore";
 import AlertList from "@/components/alerts/AlertList";
 import FeedbackForm from "@/components/alerts/FeedbackForm";
+import SelectDropdown from "@/components/shared/SelectDropdown";
 import { deleteAlert } from "@/services/alertService";
 import type { AlertRecord } from "@/types/alert";
+import { filterByDate, localDateKey, type AlertOrder, type DateFilter } from "@/utils/alertOrder";
+
+// The date filter's choices (Prompt 148, D2). Dates are this browser's local dates.
+const DATE_CHOICES: { id: DateFilter["kind"]; label: string }[] = [
+  { id: "all",   label: "All dates" },
+  { id: "today", label: "Today" },
+  { id: "last7", label: "Last 7 days" },
+  { id: "on",    label: "On a date" },
+];
 
 export default function AlertsPage() {
   const alerts = useDashboardStore((s) => s.alerts);
@@ -12,8 +22,18 @@ export default function AlertsPage() {
   const [tab, setTab] = useState<"active" | "resolved">("active");
   const [search, setSearch] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Not remembered: every visit starts at all dates, newest first (D2.4)
+  const [dateFilter, setDateFilter] = useState<DateFilter>({ kind: "all" });
+  const [order, setOrder] = useState<AlertOrder>("newest");
 
-  const alertList = Object.values(alerts) as AlertRecord[];
+  const today = localDateKey(Date.now());
+  const chooseDates = (kind: string) => {
+    if (kind === "on") setDateFilter({ kind: "on", date: dateFilter.kind === "on" ? dateFilter.date : today });
+    else setDateFilter({ kind: kind as Exclude<DateFilter["kind"], "on"> });
+  };
+
+  // The date filter comes first, so the tab counts follow it (D2.3)
+  const alertList = filterByDate(Object.values(alerts) as AlertRecord[], dateFilter, Date.now());
 
   const filtered = alertList
     .filter((a) => (tab === "active" ? !a.resolved : a.resolved))
@@ -65,6 +85,40 @@ export default function AlertsPage() {
           />
         </div>
 
+        {/* Dates and order (Prompt 148, D2): local dates; together with the tabs, the search and the type filters */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <SelectDropdown<{ id: DateFilter["kind"]; label: string }>
+            label="Dates"
+            items={DATE_CHOICES}
+            selectedId={dateFilter.kind}
+            getId={(c) => c.id}
+            getLabel={(c) => c.label}
+            onSelect={chooseDates}
+          />
+          {dateFilter.kind === "on" && (
+            <input
+              type="date"
+              aria-label="The date to show"
+              value={dateFilter.date}
+              max={today}
+              onChange={(e) => setDateFilter({ kind: "on", date: e.target.value || today })}
+              className="px-2.5 py-1 rounded-lg border border-s-border bg-s-surface text-s-text text-xs font-mono focus:outline-none focus:border-s-accent transition-colors"
+            />
+          )}
+          <button
+            onClick={() => setOrder((o) => (o === "newest" ? "oldest" : "newest"))}
+            aria-label={order === "newest" ? "Newest first; show the oldest first" : "Oldest first; show the newest first"}
+            className="ml-auto flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-s-border bg-s-surface text-xs font-mono text-s-muted hover:text-s-text transition-colors"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {order === "newest"
+                ? <><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></>
+                : <><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></>}
+            </svg>
+            {order === "newest" ? "Newest first" : "Oldest first"}
+          </button>
+        </div>
+
         {/* Tabs */}
         <div className="flex gap-2">
           {(["active", "resolved"] as const).map((t) => (
@@ -93,6 +147,7 @@ export default function AlertsPage() {
             onSelectAlert={setSelected}
             onDelete={handleDelete}
             deletingId={deletingId}
+            order={order}
           />
         </div>
       </div>

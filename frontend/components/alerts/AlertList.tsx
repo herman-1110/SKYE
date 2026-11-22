@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { AlertRecord, AlertType } from "@/types/alert";
+import { sortAlerts, type AlertOrder } from "@/utils/alertOrder";
 import AlertCard from "./AlertCard";
 
 type Filter = "all" | AlertType;
@@ -21,12 +22,16 @@ interface Props {
   onSelectAlert: (alert: AlertRecord) => void;
   onDelete?: (id: string) => void;
   deletingId?: string | null;
+  // Newest first unless the page says otherwise (Prompt 148, D2)
+  order?: AlertOrder;
 }
 
-export default function AlertList({ alerts, selectedId, onSelectAlert, onDelete, deletingId }: Props) {
+export default function AlertList({ alerts, selectedId, onSelectAlert, onDelete, deletingId, order = "newest" }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
 
-  const filtered = filter === "all" ? alerts : alerts.filter((a) => a.alert_type === filter);
+  // By time, not by the RTDB keys (random IDs): newest first by default, an
+  // alert whose timestamp can't be read last (Prompt 148, D2)
+  const filtered = sortAlerts(filter === "all" ? alerts : alerts.filter((a) => a.alert_type === filter), order);
 
   return (
     <div className="flex flex-col h-full gap-3">
