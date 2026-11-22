@@ -7,6 +7,7 @@ import { useCriticalAlertStore } from "@/store/criticalAlertStore";
 import { toast } from "@/store/toastStore";
 import type { AlertRecord } from "@/types/alert";
 import { isAdminRole } from "@/types/user";
+import { alertTimeOfDay } from "@/utils/alertTime";
 
 const ALERT_LABELS: Record<string, string> = {
   man_down:  "MAN DOWN",
@@ -162,8 +163,9 @@ export default function CriticalAlertBanner() {
                 <span className={`font-mono text-xs font-bold ${tone} tracking-widest`}>
                   {ALERT_LABELS[alert.alert_type] ?? alert.alert_type.toUpperCase()}
                 </span>
-                <span className={`font-mono text-[10px] ${amber ? "text-amber-400/60" : "text-red-400/60"}`}>
-                  {alert.timestamp.slice(11, 19)} UTC
+                {/* Local time; the stored UTC string on hover (Prompt 148, D8) */}
+                <span className={`font-mono text-[10px] ${amber ? "text-amber-400/60" : "text-red-400/60"}`} title={alert.timestamp}>
+                  {alertTimeOfDay(alert.timestamp)}
                 </span>
               </div>
               <p className="text-xs text-s-muted mb-1.5">

@@ -4,6 +4,7 @@ import type { AlertRecord, FeedbackValue } from "@/types/alert";
 import { submitFeedback } from "@/services/alertService";
 import { toast } from "@/store/toastStore";
 import AlertTypeBadge from "@/components/shared/AlertTypeBadge";
+import { alertDateTime } from "@/utils/alertTime";
 
 interface Props { alert: AlertRecord; onSubmitted: () => void }
 
@@ -42,7 +43,8 @@ export default function FeedbackForm({ alert, onSubmitted }: Props) {
         </div>
         <div className="border-t border-s-border pt-2 space-y-1">
           <p className="font-mono text-[10px] text-s-mono">
-            <span className="text-s-muted">DETECTED: </span>{alert.timestamp}
+            {/* Local time; the stored UTC string on hover (Prompt 148, D8) */}
+            <span className="text-s-muted">DETECTED: </span><span title={alert.timestamp}>{alertDateTime(alert.timestamp)}</span>
           </p>
           <p className="font-mono text-[10px] text-s-mono">
             <span className="text-s-muted">ALERT ID: </span>{alert.alert_id}

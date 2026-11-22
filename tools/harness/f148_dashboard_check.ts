@@ -42,6 +42,14 @@
 //  14  at the stream's shape, at two widths, a contained video leaves no black and a
 //      covering one crops nothing, for both streams; a 16:9 box leaves the strips seen
 //
+// D8, alert times in local time (frontend/utils/alertTime.ts), with fixed locales and
+// fixed time zones (UTC and Etc/GMT-8, which is UTC+8):
+//  15  the banner's time of day and the card's and detail's date and time: 11:04:42 UTC
+//      is 19:04:42 in UTC+8; across midnight the date moves too; in UTC the banner's time
+//      is the old text without "UTC"; a 12-hour locale reads 07:04:42 PM
+//  16  a string that won't parse is shown as it is, and nothing for a value that isn't a
+//      string; with no options it's the format the card's acknowledgement line used
+//
 // Run with Node, which strips the types itself (Node 23.6 or later; this PC has 24):
 //   node tools/harness/f148_dashboard_check.ts
 // (from PowerShell on this PC: Node isn't on Git Bash's PATH). Exit 1 on a failure.
@@ -61,6 +69,7 @@ import type { KeyValueStore } from "../../frontend/utils/dashboardFloor.ts";
 import { calibrationToSave, distanceText, storedBaseline, suggestedBaseline } from "../../frontend/utils/calibrationScale.ts";
 import type { CalPoint } from "../../frontend/utils/calibrationScale.ts";
 import { FALLBACK_ASPECT, liveViewAspect } from "../../frontend/utils/liveViewShape.ts";
+import { alertDateTime, alertTimeOfDay } from "../../frontend/utils/alertTime.ts";
 
 const results: { check: number; name: string; ok: boolean }[] = [];
 
@@ -323,6 +332,39 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
   }
   check(14, "at the stream's shape nothing is black or cropped, at two widths and both streams; 16:9 left the strips seen",
     ok, rows.join("; "));
+}
+
+// ---- D8: alert times in local time --------------------------------------------------------
+{
+  const red = "2026-11-22T11:04:42.123456+00:00";       // the shape every stored alert has
+  const late = "2026-11-21T17:30:05.000001+00:00";      // 22 Nov 01:30:05 in UTC+8
+  const GB = "en-GB", UTC8 = "Etc/GMT-8";
+  // ICU may put a narrow or no-break space before AM/PM; compare with plain spaces.
+  const plain = (s: string) => s.replace(/[  ]/g, " ");
+  const got = {
+    bannerUtc8: alertTimeOfDay(red, { locale: GB, timeZone: UTC8 }),
+    bannerUtc: alertTimeOfDay(red, { locale: GB, timeZone: "UTC" }),
+    cardUtc8: alertDateTime(red, { locale: GB, timeZone: UTC8 }),
+    cardUtc: alertDateTime(red, { locale: GB, timeZone: "UTC" }),
+    midnightUtc8: alertDateTime(late, { locale: GB, timeZone: UTC8 }),
+    midnightUtc: alertDateTime(late, { locale: GB, timeZone: "UTC" }),
+    twelveHour: plain(alertTimeOfDay(red, { locale: "en-US", timeZone: UTC8 })),
+  };
+  check(15, "local time: 11:04:42 UTC is 19:04:42 in UTC+8, the date moves across midnight, UTC gives the old text without UTC",
+    same(got, {
+      bannerUtc8: "19:04:42", bannerUtc: "11:04:42", cardUtc8: "22/11/2026, 19:04:42", cardUtc: "22/11/2026, 11:04:42",
+      midnightUtc8: "22/11/2026, 01:30:05", midnightUtc: "21/11/2026, 17:30:05", twelveHour: "07:04:42 PM",
+    }) && got.bannerUtc === red.slice(11, 19),
+    JSON.stringify(got));
+
+  const bad = [alertDateTime("not a time"), alertTimeOfDay("not a time"), alertDateTime(""), alertTimeOfDay(""),
+    alertDateTime(undefined), alertTimeOfDay(null), alertDateTime(1795322215300)];
+  // The card's acknowledgement line before 148: new Date(iso).toLocaleString(), the raw string if unparseable.
+  const ack = "2026-11-22T11:10:00.500000+00:00";
+  const asBefore = alertDateTime(ack) === new Date(ack).toLocaleString();
+  check(16, "unparseable shown as it is, nothing for a non-string; with no options, the acknowledgement line's old format",
+    same(bad, ["not a time", "not a time", "", "", "", "", ""]) && asBefore,
+    `${JSON.stringify(bad)}; default ${alertDateTime(ack)} (${asBefore ? "same as" : "NOT the same as"} toLocaleString())`);
 }
 
 const failed = results.filter((r) => !r.ok).length;
