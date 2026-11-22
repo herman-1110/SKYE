@@ -14,6 +14,7 @@ import type { AuditReportRecord } from "@/types/auditReport";
 import ReportCard from "@/components/reports/ReportCard";
 import { toast } from "@/store/toastStore";
 import { useDashboardStore } from "@/store/dashboardStore";
+import { alertDateTime } from "@/utils/alertTime";
 
 function inlineParse(raw: string): React.ReactNode {
   const tokens = raw.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
@@ -432,8 +433,9 @@ export default function ReportsPage() {
                       {active.report_type === "safety_event" ? "Person" : "Guard"}: {active.guard_id}
                     </p>
                   )}
-                  <p className="font-mono text-xs text-s-muted mt-0.5">
-                    {active.generated_at}
+                  {/* Local time; the stored UTC string on hover, as for the alerts (Prompt 148) */}
+                  <p className="font-mono text-xs text-s-muted mt-0.5" title={active.generated_at}>
+                    {alertDateTime(active.generated_at)}
                   </p>
                   <p className="font-mono text-xs text-s-muted">
                     {active.model_used}

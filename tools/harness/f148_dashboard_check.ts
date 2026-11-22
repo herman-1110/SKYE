@@ -50,6 +50,14 @@
 //  16  a string that won't parse is shown as it is, and nothing for a value that isn't a
 //      string; with no options it's the format the card's acknowledgement line used
 //
+// Report times (Herman, 22 Nov), with D8's formatter:
+//  17  a report's generated_at (the backend's UTC ISO shape) in local time, the date
+//      moving across midnight in UTC+8
+//  18  no page prints a stored time as it is: the .tsx files under frontend/app and
+//      frontend/components render no {x.timestamp} or {x.something_at} as text, slice
+//      no time string, and show no "UTC" outside comments (a source scan; attribute
+//      values such as title={...} are allowed)
+//
 // Run with Node, which strips the types itself (Node 23.6 or later; this PC has 24):
 //   node tools/harness/f148_dashboard_check.ts
 // (from PowerShell on this PC: Node isn't on Git Bash's PATH). Exit 1 on a failure.
@@ -70,6 +78,9 @@ import { calibrationToSave, distanceText, storedBaseline, suggestedBaseline } fr
 import type { CalPoint } from "../../frontend/utils/calibrationScale.ts";
 import { FALLBACK_ASPECT, liveViewAspect } from "../../frontend/utils/liveViewShape.ts";
 import { alertDateTime, alertTimeOfDay } from "../../frontend/utils/alertTime.ts";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const results: { check: number; name: string; ok: boolean }[] = [];
 
@@ -365,6 +376,43 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
   check(16, "unparseable shown as it is, nothing for a non-string; with no options, the acknowledgement line's old format",
     same(bad, ["not a time", "not a time", "", "", "", "", ""]) && asBefore,
     `${JSON.stringify(bad)}; default ${alertDateTime(ack)} (${asBefore ? "same as" : "NOT the same as"} toLocaleString())`);
+}
+
+// ---- Report times in local time -----------------------------------------------------------
+{
+  const generated = "2026-11-21T23:45:10.654321+00:00";   // a made-up report, in the stored shape
+  const got = [alertDateTime(generated, { locale: "en-GB", timeZone: "Etc/GMT-8" }),
+    alertDateTime(generated, { locale: "en-GB", timeZone: "UTC" })];
+  check(17, "a report's generated_at in local time: 23:45:10 UTC on 21 Nov is 07:45:10 on 22 Nov in UTC+8",
+    same(got, ["22/11/2026, 07:45:10", "21/11/2026, 23:45:10"]), JSON.stringify(got));
+
+  // A source scan of what the pages render. Comments are blanked first (keeping line
+  // numbers); an attribute value (title={x.timestamp}, key=..., value=...) is allowed.
+  const FRONTEND = fileURLToPath(new URL("../../frontend/", import.meta.url));
+  const tsxUnder = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    return e.isDirectory() ? (e.name === "node_modules" || e.name.startsWith(".") ? [] : tsxUnder(p)) : p.endsWith(".tsx") ? [p] : [];
+  });
+  const blankComments = (src: string) => src
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+    .replace(/(^|[^:"'`])\/\/[^\n]*/g, (m, pre) => pre + " ".repeat(m.length - pre.length));
+  const TIME_FIELD = "(?:timestamp|[A-Za-z]+_at|[A-Za-z]+_arrival|calibrated_at)";
+  const rawRender = new RegExp(`(^|[^=\\w$])\\{\\s*[A-Za-z_$][\\w$.?!]*\\.${TIME_FIELD}\\s*\\}`, "g");
+  const rawSlice = new RegExp(`\\.${TIME_FIELD}\\??\\.(?:slice|substring|substr)\\(`, "g");
+  const utcText = /\bUTC\b/g;
+  const files = [...tsxUnder(join(FRONTEND, "app")), ...tsxUnder(join(FRONTEND, "components"))];
+  const hits: string[] = [];
+  for (const f of files) {
+    const lines = blankComments(readFileSync(f, "utf8")).split("\n");
+    lines.forEach((line, i) => {
+      for (const [what, re] of [["raw render", rawRender], ["slice", rawSlice], ["UTC", utcText]] as const) {
+        re.lastIndex = 0;
+        if (re.test(line)) hits.push(`${relative(FRONTEND, f).replace(/\\/g, "/")}:${i + 1} ${what}`);
+      }
+    });
+  }
+  check(18, "no page prints a stored time as it is, slices one, or shows UTC (source scan of the .tsx files)",
+    files.length > 20 && hits.length === 0, `${files.length} files scanned; ${hits.length ? `found: ${hits.join("; ")}` : "none found"}`);
 }
 
 const failed = results.filter((r) => !r.ok).length;

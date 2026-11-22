@@ -4,6 +4,7 @@
 // local). The stored string stays as it is (each place shows it as its hover
 // title); only the display changes. locale and timeZone are left out in the
 // app (the browser's own) and set in tools/harness/f148_dashboard_check.ts.
+// The Reports page and its cards show a report's generated_at with it too.
 // Pure: no React, no Firebase and no runtime imports.
 
 export interface TimeFormatOptions {
