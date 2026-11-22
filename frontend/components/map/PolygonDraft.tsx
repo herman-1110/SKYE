@@ -82,11 +82,13 @@ export function polygonDraftHint(count: number): string {
     : `${count} points — right-click to close · Esc to cancel`;
 }
 
-/** The hint's box, at the bottom of the drawing. */
-export function PolygonDraftHint({ count }: { count: number }) {
+/** The hint's box, at the bottom of the drawing. note is a second line that
+ *  only the zone editor passes (Prompt 148, D6); the walls' hint has none. */
+export function PolygonDraftHint({ count, note }: { count: number; note?: string }) {
   return (
     <div style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", backgroundColor: "var(--bg-elevated)", border: "1px solid var(--border)", borderRadius: 6, padding: "4px 12px", fontSize: 11, color: "var(--text-secondary)", pointerEvents: "none", whiteSpace: "nowrap" }}>
       {polygonDraftHint(count)}
+      {note && <div style={{ marginTop: 2, opacity: 0.8 }}>{note}</div>}
     </div>
   );
 }

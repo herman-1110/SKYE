@@ -16,6 +16,11 @@ const COLOR_PRESETS = [
 
 function colorSolid(hex8: string): string { return hex8.slice(0, 7); }
 
+// A zone is stored as a rectangle: the box around the corners drawn, shown
+// dashed while the form is open. Said while drawing and in the form (Prompt
+// 148, D6), until zones keep their drawn shape.
+const ZONE_SHAPE_NOTE = "The zone is saved as the rectangle around its corners";
+
 const RISK_LABELS: Record<string, { label: string; bg: string; text: string }> = {
   high:     { label: "High Risk",     bg: "#fca5a5", text: "#7f1d1d" },
   moderate: { label: "Moderate Risk", bg: "#fde68a", text: "#78350f" },
@@ -59,6 +64,7 @@ function ZoneForm({ onSave, onCancel, saving }: {
   return (
     <div className="bento-card space-y-3">
       <p className="font-mono text-[10px] text-s-muted tracking-widest uppercase">New Zone</p>
+      <p className="text-xs text-s-muted">Saved as the dashed rectangle around the corners you placed, not their exact outline.</p>
       <input autoFocus type="text" placeholder='e.g. "Loading Bay"' value={name} onChange={(e) => setName(e.target.value)} className="w-full bg-s-elevated border border-s-border rounded-lg px-3 py-2 text-sm text-s-text placeholder:text-s-muted focus:outline-none focus:border-s-accent transition-colors" />
       <div className="flex gap-2 flex-wrap">
         {COLOR_PRESETS.map((p) => (
@@ -528,7 +534,7 @@ export default function ZoneEditor({ buildingId, floor, isAdmin, onClose }: Prop
         )}
 
         {/* Draw-mode hints */}
-        {drawMode && <PolygonDraftHint count={polyPts.length} />}
+        {drawMode && <PolygonDraftHint count={polyPts.length} note={ZONE_SHAPE_NOTE} />}
       </div>
 
       {pendingMetres && (
