@@ -1,0 +1,98 @@
+// Checks for Prompt 148's pure logic, in frontend/utils/.
+//
+// D1, the dashboard map's beacon tooltip (frontend/utils/workerHover.ts):
+//   1  a marker's pixel: the record's own pixels, else metres times px/m, else the corner
+//   2  the hit radius: 12 px for an exact fix, an approximate fix's circle when bigger,
+//      12 px when the circle is smaller or the floor has no px/m
+//   3  with the cursor still, the hit test follows the live positions: a new radius is
+//      in the record returned, a marker that moves away drops out, one that moves in is
+//      added, two beacons on the same spot are both returned, in order
+//   4  the approximate line: "1 AP" or "2 APs" from heard_by, "1–2 APs" without a usable one
+//
+// Run with Node, which strips the types itself (Node 23.6 or later; this PC has 24):
+//   node tools/harness/f148_dashboard_check.ts
+// (from PowerShell on this PC: Node isn't on Git Bash's PATH). Exit 1 on a failure.
+// It needs frontend/utils next to tools/, as in the repo or an export of both.
+// No browser, no backend, nothing written.
+import {
+  MIN_HIT_RADIUS_PX, approximateLine, beaconsUnderCursor, heardByLabel, hitRadiusPx, markerPixel,
+} from "../../frontend/utils/workerHover.ts";
+import type { HoverPosition } from "../../frontend/utils/workerHover.ts";
+
+const results: { check: number; name: string; ok: boolean }[] = [];
+
+function check(num: number, name: string, ok: boolean, detail = ""): void {
+  results.push({ check: num, name, ok });
+  console.log(`[${ok ? "PASS" : "FAIL"}] #${num} ${name}${detail ? ` - ${detail}` : ""}`);
+}
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+// ---- D1: the beacon tooltip ------------------------------------------------------------
+{
+  // A made-up floor at 40 px/m. Records carry an id only for the test's own bookkeeping.
+  const PPM = 40;
+  type Rec = HoverPosition & { id: string };
+  const exact = (id: string, x: number, y: number): Rec =>
+    ({ id, x, y, pixel_x: x * PPM, pixel_y: y * PPM, radius_m: null, is_approximate: false });
+  const approx = (id: string, x: number, y: number, r: number, heard?: unknown): Rec =>
+    ({ id, x, y, pixel_x: x * PPM, pixel_y: y * PPM, radius_m: r, is_approximate: true, heard_by: heard });
+
+  {
+    const own = markerPixel({ x: 1, y: 2, pixel_x: 10, pixel_y: 20, radius_m: null, is_approximate: false }, PPM);
+    const fromMetres = markerPixel({ x: 1, y: 2, pixel_x: null, pixel_y: null, radius_m: null, is_approximate: false }, PPM);
+    const none = markerPixel({ x: 1, y: 2, pixel_x: null, pixel_y: null, radius_m: null, is_approximate: false }, null);
+    check(1, "a marker's pixel: its own pixels, else metres times px/m, else the corner",
+      same(own, { px: 10, py: 20 }) && same(fromMetres, { px: 40, py: 80 }) && same(none, { px: 0, py: 0 }),
+      `${JSON.stringify(own)} ${JSON.stringify(fromMetres)} ${JSON.stringify(none)}`);
+  }
+
+  {
+    const r = [
+      hitRadiusPx(exact("e", 5, 5), PPM),
+      hitRadiusPx(approx("a", 5, 5, 2.0), PPM),      // 80 px circle
+      hitRadiusPx(approx("s", 5, 5, 0.1), PPM),      // 4 px circle: the halo wins
+      hitRadiusPx(approx("n", 5, 5, 2.0), null),     // no px/m: the halo
+    ];
+    check(2, "the hit radius: 12 px exact, the circle when bigger, 12 px when smaller or without px/m",
+      MIN_HIT_RADIUS_PX === 12 && same(r, [12, 80, 12, 12]), JSON.stringify(r));
+  }
+
+  {
+    const cursor = { x: 5 * PPM, y: 5 * PPM };           // still, over the spot (5 m, 5 m)
+    const ids = (ps: Rec[]) => ps.map((p) => p.id);
+    // Fix 1: one approximate beacon on the spot, radius 1.5 m; another beacon 4 m away.
+    const t1 = [approx("guard", 5, 5, 1.5, ["AA:BB:CC:DD:EE:01"]), exact("worker", 9, 5)];
+    // Fix 2, mouse not moved: the guard's radius is now 2.6 m.
+    const t2 = [approx("guard", 5, 5, 2.6, ["AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"]), exact("worker", 9, 5)];
+    // Fix 3: the guard walks 3 m away (circle 1 m, so no longer under the cursor); the worker walks in.
+    const t3 = [approx("guard", 8, 5, 1.0, ["AA:BB:CC:DD:EE:01"]), exact("worker", 5.1, 5)];
+    // Fix 4: both on the spot, as two beacons anchored to the same AP are.
+    const t4 = [approx("guard", 5, 5, 2.0), approx("worker", 5, 5, 2.0)];
+    const h1 = beaconsUnderCursor(cursor, t1, PPM);
+    const h2 = beaconsUnderCursor(cursor, t2, PPM);
+    const h3 = beaconsUnderCursor(cursor, t3, PPM);
+    const h4 = beaconsUnderCursor(cursor, t4, PPM);
+    const ok = same(ids(h1), ["guard"]) && h1[0].radius_m === 1.5
+      && same(ids(h2), ["guard"]) && h2[0] === t2[0] && h2[0].radius_m === 2.6
+      && same(ids(h3), ["worker"])
+      && same(ids(h4), ["guard", "worker"]);
+    check(3, "the cursor still: a new radius shows, a marker moving away drops out, one moving in is added, both of two on one spot",
+      ok, `${ids(h1)} r=${h1[0]?.radius_m} | ${ids(h2)} r=${h2[0]?.radius_m} | ${ids(h3)} | ${ids(h4)}`);
+  }
+
+  {
+    const one = ["AA:BB:CC:DD:EE:01"], two = ["AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"];
+    const labels = [heardByLabel(one), heardByLabel(two), heardByLabel(undefined), heardByLabel(null),
+      heardByLabel([]), heardByLabel("AA:BB:CC:DD:EE:01"), heardByLabel({ 0: "x" })];
+    const line = approximateLine(2.345, two);
+    check(4, "the approximate line: 1 AP or 2 APs from heard_by, 1–2 APs without a usable one",
+      same(labels, ["1 AP", "2 APs", "1–2 APs", "1–2 APs", "1–2 APs", "1–2 APs", "1–2 APs"])
+        && line === "~approximate · ±2.3m (2 APs)",
+      `${JSON.stringify(labels)} ${line}`);
+  }
+}
+
+const failed = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - failed} passed, ${failed} failed`);
+process.exitCode = failed ? 1 : 0;

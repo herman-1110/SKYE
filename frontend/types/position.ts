@@ -16,4 +16,7 @@ export interface PositionRecord {
   label: string;
   radius_m: number | null;
   is_approximate: boolean;
+  // Sorted MACs of the APs whose readings made this position (Prompt 136);
+  // absent on records written before it. The tooltip counts them (Prompt 148).
+  heard_by?: string[] | null;
 }
