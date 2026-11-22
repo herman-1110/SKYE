@@ -260,10 +260,23 @@ export default function APCCTVEditor({ buildingId, floor, onClose }: Props) {
     }
     else if (placementMode && guidesOn && !pendingPct) setHoverFrac(fracAt(e));
   };
+  // Placing, and none of the walls' steps running: a Place on an online
+  // device doesn't stop the walls' steps, so both can be on at once, and then
+  // the walls keep their own right-click and Esc (Prompt 148, D3).
+  const placingOnly = !!placementMode && !wallSetup.step;
   const handleMapContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (wallSetup.step !== 1) return;
-    e.preventDefault();
-    wallSetup.closeOutline();
+    if (wallSetup.step === 1) {
+      e.preventDefault();
+      wallSetup.closeOutline();
+      return;
+    }
+    // While placing, before the place dialog opens, a right-click cancels as
+    // the toolbar's Cancel does, with the form emptied, and no browser menu.
+    // Outside placing it does what it always did.
+    if (placingOnly && !pendingPct) {
+      e.preventDefault();
+      cancelPlacement();
+    }
   };
 
   const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -460,6 +473,21 @@ export default function APCCTVEditor({ buildingId, floor, onClose }: Props) {
     cancelPlacement();
     setPlacementMode(mode);
   };
+
+  // Esc while placing does what a right-click does, and with the place dialog
+  // open it closes it, as its Cancel button does (Prompt 148, D3.2). Not while
+  // the walls' steps run (they have their own Esc), not during a drag (there
+  // Esc puts the device back), and not for Rename AP or Edit camera, which
+  // aren't placing.
+  useEffect(() => {
+    if (!placingOnly) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || dragOriginRef.current) return;
+      cancelPlacement();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [placingOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scanForCameras = async () => {
     setScanning(true);
