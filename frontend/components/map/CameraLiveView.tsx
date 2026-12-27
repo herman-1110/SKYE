@@ -136,16 +136,21 @@ export default function CameraLiveView({ buildingId, cctv, online }: Props) {
 
   return (
     <div>
-      {/* The border is on the outer box; the inner one takes the stream's shape,
-          so the area inside the border is exactly that shape and object-cover
-          crops nothing (Prompt 148, D7) */}
-      <div className="w-full rounded-lg overflow-hidden"
-           style={{ border: "1px solid var(--border)", background: "#000" }}>
-        <div className="relative w-full" style={{ aspectRatio: liveViewAspect(streamSize?.w, streamSize?.h) }}>
-          <video ref={videoRef} autoPlay muted playsInline className="absolute inset-0 w-full h-full object-cover" />
+      {/* The inner box takes the stream's shape, 1px in from the outer box's
+          edge (Prompt 148, D7). The video and the status cover reach 1px past
+          it on every side, under the border, which is drawn on top. A video's
+          painted edge can land up to a device pixel short of its box at some
+          zooms; with the video ending exactly at the border, that left a row of
+          the black background showing (seen in SD at 125%). Under the border, a
+          short edge is hidden. The cost is about 1-2px of picture cropped at
+          each side; the camera's own timestamp is further in. */}
+      <div className="relative w-full rounded-lg overflow-hidden" style={{ background: "#000" }}>
+        <div className="relative" style={{ margin: 1, aspectRatio: liveViewAspect(streamSize?.w, streamSize?.h) }}>
+          <video ref={videoRef} autoPlay muted playsInline className="absolute object-cover"
+                 style={{ top: -1, left: -1, width: "calc(100% + 2px)", height: "calc(100% + 2px)", maxWidth: "none" }} />
           {phase !== "live" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center px-4"
-                 style={{ background: "var(--bg-elevated)" }}>
+            <div className="absolute flex flex-col items-center justify-center gap-2 text-center px-4"
+                 style={{ inset: -1, background: "var(--bg-elevated)" }}>
               {phase === "connecting" && (
                 <span className="h-3 w-3 rounded-full border-2 border-s-muted border-t-transparent animate-spin" />
               )}
@@ -161,6 +166,7 @@ export default function CameraLiveView({ buildingId, cctv, online }: Props) {
             </div>
           )}
         </div>
+        <div className="pointer-events-none absolute inset-0 rounded-lg" style={{ border: "1px solid var(--border)" }} />
       </div>
       <div className="flex items-center gap-2 mt-2">
         <span className="font-mono text-[10px] tracking-widest uppercase text-s-muted">
