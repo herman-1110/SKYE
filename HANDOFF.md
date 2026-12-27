@@ -1,26 +1,27 @@
-# SKYE Sentinel-AI — Handoff (v13, Prompt 147b accepted after its live check; updated 2026-11-22)
+# SKYE Sentinel-AI — Handoff (v14, Prompt 148 done after its live check; updated 2026-12-27)
 
 Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTDB/Storage) backend, Next.js/TypeScript frontend. Indoor BLE positioning → safety alerting (man-down, collision, patrol compliance) → real-time patrol tracking and reporting. Plus a VIGI camera integration: alarm events, health, discovery and live video. **Where it stands:**
-- **Prompt 147b is accepted (Herman, 22 Nov).** It fixes the stillness clock that single noisy positions kept restarting (Open #31), with F5t60, the rule Herman chose on 20 Nov:
-  - a move counts when 3 of the last 5 exact fixes are 2 m or more from the anchor;
-  - a move re-anchors at its completing fix, which stays frozen for 60 s and then settles to the median of the exact fixes since.
-- It's built and in the live tree, on the local branch `fix/147b-man-down-moves`, which is stacked on Prompt 147's `fix/147-man-down-still`. **Neither branch is pushed.** Both go up together with `-u`, on Herman's word.
-- **Its live check (V5) is complete.** L3's guard failure (STOP 3, 21 Nov) led to an offline sweep, a side-by-side beacon test and two reruns. Herman's reading: the weaker guard beacon at a weak spot. The guard beacon is to be replaced. See "Prompt 147b".
-- Man-down is back at 60.
+- **Prompt 148 (the dashboard and editor fixes) is done.** Herman confirmed its live check (V5, L0–L9) on 27 Dec. It's 11 frontend commits on `fix/148-dashboard-editor`, cut from `main` at `b623aa5`, plus this file's v14 commit. **Not pushed**: the push is on Herman's word. See "Prompt 148".
+  - D1–D8: the beacon tooltip follows the live positions; alerts newest first with a date filter; right-click or Esc cancels placing a device; the dashboard remembers its building and floor (Open #34); recalibrating keeps the scale (Open #35); the zone editor says a zone is saved as a rectangle; the camera's live view fills its box; alert times in local time.
+  - Two additions: report times in local time, and the Alerts page opens the alert a link names. A last fix (27 Dec) removed a black line at the live view's edge.
+- **Prompts 147 and 147b are pushed and on `main`.** Herman pushed both branches on 22 Nov at 12:32 and fast-forwarded `main` to `b623aa5` (HANDOFF v13) at 12:33. 147b's rule, F5t60, fixes the stillness clock (Open #31): a move counts when 3 of the last 5 exact fixes are 2 m or more from the anchor; the anchor stays frozen for 60 s after a move, then settles to the median.
+- Man-down is at 60.
 
-**Next up:** Prompt 148, the dashboard and editor fixes: remembering the chosen floor (Open #34) and the calibration rounding (Open #35). 148's live check removes the backup floor's three test APs (Open #32). After it come 139 (positioning, with the findings from 147 and 147b, Open #38 and #39), the camera work (146 for the alarms, 133a, 133-prep and 133), and then 137, 144, 138, 140 and 141; the full order is under "Where things stand".
+**Next up:** Prompt 139 (positioning, with the findings from 147 and 147b, Open #38 and #39), then the camera work (146 for the alarms, 133a, 133-prep and 133), then 137, 144, 138, 140 and 141. Zone shapes (Open #33) are planned after 144. The full order is under "Where things stand".
 
-**This replaces v12** (20 Nov), which is in git history: `git show 2a627af:HANDOFF.md`, on `fix/147-man-down-still`. v11 is `git show e632d13:HANDOFF.md` (its first commit was `075e9a6`), v10 `git show a6ee040:HANDOFF.md`, v9 `git show a1121ea:HANDOFF.md`, v8 `git show 5bb495f:HANDOFF.md`, v7 `git show 2975863:HANDOFF.md`, v6 `git show 2f00309:HANDOFF.md` and v5 `git show 56882ff:HANDOFF.md`. **v13 was written on 22 Nov and committed on `fix/147b-man-down-moves`** as its own docs commit, at Herman's word. It isn't pushed (see "Git"). **v8 to v13 were written on a different PC from v7** (see "This PC" under "Environment quirks"); the parts marked "Intern laptop" describe the old machine. **Since v10 this file holds no device addresses, MACs, key IDs, device UUIDs, the project ID or real floor and building names** (Herman, 18 Nov): read them live, from the Firestore records, the heartbeats and `ipconfig`. **Check every claim here against the current code, git history and data before relying on it.**
+**This replaces v13** (22 Nov), which is in git history: `git show b623aa5:HANDOFF.md`, on `main`. v12 is `git show 2a627af:HANDOFF.md`, v11 is `git show e632d13:HANDOFF.md` (its first commit was `075e9a6`), v10 `git show a6ee040:HANDOFF.md`, v9 `git show a1121ea:HANDOFF.md`, v8 `git show 5bb495f:HANDOFF.md`, v7 `git show 2975863:HANDOFF.md`, v6 `git show 2f00309:HANDOFF.md` and v5 `git show 56882ff:HANDOFF.md`. **v14 was written on 27 Dec and committed on `fix/148-dashboard-editor`** as its own docs commit, at Herman's word. It isn't pushed (see "Git"). **v8 to v14 were written on a different PC from v7** (see "This PC" under "Environment quirks"); the parts marked "Intern laptop" describe the old machine. **Since v10 this file holds no device addresses, MACs, key IDs, device UUIDs, the project ID or real floor and building names** (Herman, 18 Nov): read them live, from the Firestore records, the heartbeats and `ipconfig`. **Check every claim here against the current code, git history and data before relying on it.**
 
-## Where things stand (22 Nov)
+## Where things stand (27 Dec)
 
-- **Prompt 147b (a move is 3 of the last 5 fixes, and the anchor settles) is built, in the live tree and accepted. Herman called V5 complete on 22 Nov.** Nothing is pushed or merged. See "Prompt 147b" below.
-  - **The commits:** five on the local branch `fix/147b-man-down-moves`, cut from `fix/147-man-down-still` at `2a627af` (HANDOFF v12):
-    - `9788ddf`, the rule, the settings and the suites;
-    - `2013683`, `SYSTEM_OVERVIEW.md`;
-    - `b5f100d` and `3235c32`, the Patrol Reports map fix and its `SYSTEM_OVERVIEW.md` line;
-    - HANDOFF v13, this file.
-  - **The live tree:** at Herman's word, 147b was copied in on 20 Nov at 22:57:53, with the backend stopped (6 files, verified byte-identical), and the map fix on 21 Nov at 00:43:20. So the live tree is on `fix/147b-man-down-moves`, not `main`. Every backend start since 20 Nov 23:04 has run 147b's code.
+- **Prompt 148 (the dashboard and editor fixes) is done: built 22 Nov, V5 confirmed by Herman on 27 Dec.** Not pushed. See "Prompt 148" below.
+  - **The commits:** 11 on `fix/148-dashboard-editor`, cut from `main` at `b623aa5` on 22 Nov at 12:37, then the HANDOFF v14 commit. Frontend and `tools/harness/` only; no backend file changed.
+  - **The live tree is on `fix/148-dashboard-editor`.** Its backend code is `main`'s (147b's rule included), so a backend start runs `main`'s backend with 148's frontend.
+  - **The push, on Herman's word:** `GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git push -u origin fix/148-dashboard-editor`. The range scan (every commit from `origin/main` to the tip, each diff and message, with `skye-scratch\143\commit_scan.py`) was clean on 27 Dec. Merging into `main` is his call; it's a fast-forward while `main` stays at `b623aa5`.
+  - **Report:** `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\148\report.md` (DIAGNOSE, the build, V1–V4, V5 with Herman's results, and the L7 recheck).
+- **Prompt 147b (a move is 3 of the last 5 fixes, and the anchor settles) is accepted (Herman, 22 Nov), pushed and on `main`.** See "Prompt 147b" below.
+  - **Pushed on 22 Nov:** Herman pushed `fix/147-man-down-still` (`2a627af`) and `fix/147b-man-down-moves` (`b623aa5`) at 12:32, then fast-forwarded GitHub's `main` to `2a627af` and `b623aa5` at 12:32–12:33, and reset the local `main` to `origin/main` at 12:33. No merge commits.
+  - **Its commits:** `9788ddf` (the rule, the settings and the suites), `2013683` (`SYSTEM_OVERVIEW.md`), `b5f100d` and `3235c32` (the Patrol Reports map fix and its `SYSTEM_OVERVIEW.md` line), and HANDOFF v13 (`b623aa5`), on top of 147's three.
+  - **The live tree** ran 147b's code from 20 Nov at 22:57:53 (the map fix from 21 Nov at 00:43:20). Since then the backend code hasn't changed: 148 is frontend only.
   - **The live check (V5), 20–22 Nov:**
     - L1 passed.
     - L2 passed, in a redo on 22 Nov.
@@ -30,8 +31,8 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
   - **Reports** (`D:\DOWNLOAD\Y3S2\FYP\skye-scratch\147b\`):
     - `report.md`: the build and V1–V4;
     - V5 and what followed: `v5\`, `sweep2\`, `side-by-side\` and `worker-far-spot\`, each with a README.
-- **Prompt 147 (three fixes in a row) is superseded by 147b.** Its live check failed at L1.3 on 20 Nov, and Herman called a STOP. Its three commits sit under 147b's, on `fix/147-man-down-still`, which is also local only. See "Prompt 147".
-- **`main` holds everything up to 143.** Herman merged it on 19 Nov with fast-forward pushes, which took GitHub's `main` to `a6ee040`, 40 commits ahead of the old `2975863` with no merge commits; the two v11 commits followed. So 136, 142, 145 and 143 are all on it. At about 04:09 Herman reset the local `main` to `origin/main`. The live tree stayed on `main` until 147's branch (above).
+- **Prompt 147 (three fixes in a row) is superseded by 147b.** Its live check failed at L1.3 on 20 Nov, and Herman called a STOP. Its three commits sit under 147b's, on `main` since 22 Nov. See "Prompt 147".
+- **`main` holds everything up to 147b** (`b623aa5`). On 19 Nov Herman's fast-forward pushes took it to `a6ee040` (136, 142, 145 and 143, 40 commits ahead of `2975863`), then the two v11 commits; on 22 Nov to `b623aa5` (147 and 147b). No merge commits.
 - **The hardware is live every day** (Herman, 18 Nov), so the "dock day" of earlier versions no longer applies.
 - **The combined live checks ran on 19 Nov, from about 00:00 to 03:17.** Herman ran them and wrote the results in `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\live-checks\combined.md`, which stays out of the repo because it names devices and floors. Claude checked the results against the backend logs and Firebase.
   - **136's V6 passed.** L1: with the Omada IoT Transport Stream off from 01:23:55 to 01:33:02, one POSITIONING OFFLINE came at 01:25:02, both beacons' "holding the signal-loss alert" lines at 01:26:03, and no false man-down. L2: with two APs off, an amber at the third AP's spot, then a red 37 s after the last AP returned. L3.1: a signal-loss red 2 min 51 s after the beacon went off. L3.2: the real worker's two collisions with the simulated forklift came while its beacon was really on. None named it after the beacon went off, while the simulated pair kept colliding.
@@ -52,10 +53,11 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
 - **The camera status colours are committed** as `9f28798` (16 Nov, at Herman's word), the newest commit on `fix/142-floors-aps`, in 7 frontend files (`DeviceStatusPanel.tsx`, `APCCTVEditor.tsx`, `ApIcon.tsx`, `CameraPanel.tsx`, `CctvIcon.tsx`, `FloorMap.tsx` and `useCCTVHeartbeats.ts`). Camera icons go green, red or grey like the APs. Green means port 554 answers at the registered IP; the login state stays in the panel's Health check row.
 - **The camera on this PC** isn't the one measured on 5 Oct (see "Hardware and network"). Live view works since go2rtc and ffmpeg were installed on 14 Nov. It runs firmware 3.4.0 Build 260910 (Herman, 18 Nov). Its alarms and OpenAPI now work: on 19 Nov, 107 alarm requests between 00:04 and 02:03 all answered 200, and its health check logs in (Open #22, #23).
 - **The floor set-up changed on 13–14 Nov and again on 19 Nov** (backend logs). At 19:44 on 13 Nov the old floor's three APs and its camera were removed through the dashboard, and that floor was deactivated. Since 00:30 on 14 Nov the active floor is another floor of the same building. **Since 00:02 on 19 Nov all three APs are placed on it** (two EAP660 HD and the EAP770), with the camera, so a beacon heard by all three gets exact fixes. The simulators need an active floor with at least three APs placed.
-- **Last check at about 12:02 on 22 Nov** (read-only):
-  - The backend (:8000), `next dev` (:3000) and go2rtc (:1984) were listening. The camera wasn't checked.
-  - The backend's process had started at 10:03:45. A first start at 10:03:18 failed on the `from google import genai` import, as on 20 Nov (see "This PC").
-  - 2.8 GB of 15.7 GB was free.
+  - **The backup floor (27 Dec, read-only from Firestore):** inactive, with no APs (Herman removed its three test APs in 148's L4.1, then activated and deactivated it for L4) and one zone, `Test`, still there (Open #32). The building's third floor is inactive and empty.
+- **Last check at about 22:30 on 27 Dec** (read-only):
+  - The backend (:8000), `next dev` (:3000) and go2rtc (:1984) were listening.
+  - The dashboard showed the three APs and the camera online and 2 personnel, and the camera's live view played in SD and HD.
+  - 3.3–3.4 GB of 15.7 GB was free.
 - **The last full check was at 04:23 on 19 Nov:** all three APs, the camera and both beacons were live, and `next dev` and go2rtc served the dashboard and live video that night. **On 19 Nov the PC was on Wi-Fi only, with Ethernet unplugged. That link runs through the third AP and also carries Firebase.** So don't power that AP off in a test. To stop every AP's reports, use the IoT Transport Stream switch in the Omada controller. The camera's Alarm Server target, the APs' push URL and go2rtc's WebRTC address all name this PC's address, so check the address before anything else.
 - **Herman's FYP2 monitoring-session deck** (`D:\DOWNLOAD\Y3S2\FYP\FYP2 Monitoring Session.pptx`, outside the repo): on 20 Nov Claude reviewed its screenshots and blanks in chat. For slide 21's stationary precision, the suggested figures come from the first hour on 147's code (19 Nov, 20:48–21:48, both beacons untouched). Precision here is how tightly a still beacon's fixes cluster around their own centre, not the distance from the true spot.
   - `guard-001`: 0.28 m from the centre on average, 95% within 0.63 m (1,567 fixes).
@@ -75,32 +77,30 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
 
   142 (floors and APs, from Herman's 20 Oct list) came after 136 and is stacked on it. 145 (alerts that stay dismissed) is stacked on 142, and 143 (the Floor Plans tab) on 145. All four are on `main` now.
 
-  **The order from here** (Herman, 19 Nov):
-  1. 147, the stillness-timer fix (Open #31). **Done as Prompt 147b, accepted on 22 Nov after its live check** (see "Prompt 147b"). The push of both 147 branches is on Herman's word.
-  2. 148, the dashboard and editor fixes: remembering the chosen floor (Open #34) and the calibration rounding (Open #35). Its live check removes the backup floor's three test APs (Open #32).
-     - **Its base is Herman's call:** 147b's branch (stacked, as 142, 145 and 143 were), or `main` once 147b is merged.
-     - Switching the live tree to `main` as it stands would bring back the one-fix rule, and a running backend would reload.
+  **The order from here** (Herman, 19 Nov; zone shapes changed 27 Dec):
+  1. 147, the stillness-timer fix (Open #31). **Done as Prompt 147b, accepted on 22 Nov after its live check, pushed and on `main`** (see "Prompt 147b").
+  2. 148, the dashboard and editor fixes (Open #34, #35). **Done: V5 confirmed on 27 Dec; not pushed** (see "Prompt 148").
   3. 139, positioning: a grace period for a missed AP report, ignoring lone jumps, holding a still position, tuning the filter, per-AP calibration, and the findings from 147 and 147b (Open #38, #39).
   4. The camera work: 146 for the alarms, 133a, 133-prep and 133.
-  5. 137, 144, 138, 140 and 141. Zone shapes (Open #33) come after 144, and only if a real zone needs a slanted edge.
+  5. 137, 144, 138, 140 and 141. **Zone shapes (Open #33) are planned after 144** (Herman, 27 Dec: zones keep the shape drawn, like the walls; no longer "only if a real zone needs it").
 
   The test-feedback clean-up (Open #36) is a short job before any real AI report or the demo.
 
 ## Git
 
 - **Branches:**
-  - `main` = `origin/main`: **`e632d13`** (19 Nov). That's `a6ee040`, 40 commits ahead of `2975863` (16 Oct, the v7 docs commit) with no merge commits, then two HANDOFF commits, v11 (`075e9a6`) and its follow-up (`e632d13`) with the order after Prompt 148. Herman fast-forwarded `main` to `a6ee040` with pushes on 19 Nov and reset the local `main` to `origin/main` at about 04:09.
-  - **`fix/147b-man-down-moves`: the live tree is on it.**
-    - Cut from `fix/147-man-down-still` at `2a627af` on 20 Nov, and 5 commits ahead of it: `9788ddf`, `2013683`, `b5f100d`, `3235c32`, and the HANDOFF v13 commit.
-    - **Local only:** not pushed, and no upstream. `git ls-remote --heads origin` on 22 Nov listed no `fix/147` branch, and `main` at `e632d13`.
-    - **The push, on Herman's word:** both 147 branches together, after the range scan (Open #37): `GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git push -u origin fix/147-man-down-still fix/147b-man-down-moves`. Merging into `main` is his call.
-  - `fix/147-man-down-still` (`2a627af`): cut from `main` at `e632d13` on 19 Nov, and 3 commits ahead: `e3f9256`, `a635117` and the HANDOFF v12 commit. All three are inside `fix/147b-man-down-moves`. Local only, with no upstream.
+  - `main` = `origin/main`: **`b623aa5`** (22 Nov, HANDOFF v13). That's `a6ee040` (19 Nov: 136, 142, 145 and 143, 40 commits ahead of `2975863`, the v7 docs commit), the two v11 commits (`075e9a6`, `e632d13`), 147's three and 147b's five. All by fast-forward pushes, with no merge commits. Herman reset the local `main` to `origin/main` after each (19 Nov at about 04:09, 22 Nov at 12:33).
+  - **`fix/148-dashboard-editor`: the live tree is on it.**
+    - Cut from `main` at `b623aa5` on 22 Nov at 12:37, and 12 commits ahead: `c2d2fab` to `aabe57e` (148) and the HANDOFF v14 commit.
+    - **Local only:** not pushed, and no upstream. `git ls-remote --heads origin` on 27 Dec listed no 148 branch, and `main`, `fix/147b-man-down-moves` at `b623aa5`.
+    - **The push, on Herman's word**, after the range scan: `GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git push -u origin fix/148-dashboard-editor`. Merging into `main` is his call.
+  - `fix/147b-man-down-moves` (`b623aa5`) and `fix/147-man-down-still` (`2a627af`): pushed with `-u` on 22 Nov, level with their GitHub branches and contained in `main`.
   - `fix/136-man-down-collision` (`3ab8adc`): local only, fully contained in `main`. Its upstream is `origin/main`, so git reports it as behind.
   - `fix/142-floors-aps` (`9f28798`), `fix/145-alerts-stay-dismissed` (`a1121ea`) and `fix/143-floor-plans-tab` (`a6ee040`): each level with its GitHub branch and contained in `main`.
-  - **The merges of 136, 142, 145 and 143 are done.** Treat the merge steps at the end of their reports as history. New work starts from `main` once 147b is merged. Until then, 148's base is Herman's call (see "Where things stand"), and the live tree stays on `fix/147b-man-down-moves`.
+  - **The merges of 136, 142, 145, 143, 147 and 147b are done.** Treat the merge and push steps at the end of their reports as history. New work starts from `main`, or from `fix/148-dashboard-editor` while 148 isn't merged (Herman's call).
   - Gone: `review/134` (with the Intern laptop) and `fix/135-credentials-safety-stops` (locally and on GitHub). Someone deleted `claude/repo-review-r1fviz` on GitHub on 7 Oct, after its merge (`ef1a1d3`); all its commits are on `main`. This clone's `origin/claude/repo-review-r1fviz` (from a 22 Sep fetch) is the last ref with that name: **keep it** (Herman, 18 Nov). Never run `git fetch --prune` or `git remote prune origin`; a plain fetch keeps it.
 - **Fetching and pushing:** use `GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git fetch|push origin …`. A plain fetch can hang on a credential prompt.
-- **Commits since v7** (on `main` since 19 Nov, apart from the last eight: three on `fix/147-man-down-still`, and five more only on `fix/147b-man-down-moves`):
+- **Commits since v7** (all on `main`, apart from the last twelve, which are only on `fix/148-dashboard-editor`):
 
   | Commit | What |
   |---|---|
@@ -153,11 +153,51 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
   | `2013683` | **147b**: `SYSTEM_OVERVIEW.md`, a move is 3 of the last 5 fixes and the anchor settles |
   | `b5f100d` (21 Nov) | Frontend: the Patrol Reports route map at the dashboard's size (`patrol-reports/page.tsx`, `globals.css`) |
   | `3235c32` (21 Nov) | `SYSTEM_OVERVIEW.md`, the Patrol Reports map at the dashboard's size |
-  | the next commit | HANDOFF v13 (this file): 147b accepted after V5; the sweep, the side-by-side test and the reruns; its known limits; the next steps |
+  | `b623aa5` | HANDOFF v13: 147b accepted after V5; the sweep, the side-by-side test and the reruns; its known limits; the next steps |
+  | `c2d2fab` | **148** D1: the beacon tooltip follows the live positions |
+  | `916e612` | **148** D2: alerts newest first, with a date filter |
+  | `2f734ad` | **148** D3: right-click or Esc cancels placing a device |
+  | `b8cbc2e` | **148** D4: the dashboard remembers its building and floor |
+  | `a534a1f` | **148** D5: recalibrating keeps the scale unless something changed |
+  | `b0fa135` | **148** D6: the zone editor says a zone is saved as a rectangle |
+  | `42d7bf0` | **148** D7: the camera's live view fills its box |
+  | `0727945` | **148** D8: alert times show in local time |
+  | `eebefc0` | **148**: report times in local time |
+  | `0e91e85` | **148**: the Alerts page opens the alert a link names |
+  | `aabe57e` (27 Dec) | **148** D7: no black line at the live view's edge |
+  | the next commit | HANDOFF v14 (this file): 148 done after V5; 147 and 147b on `main`; the next steps |
+
+## Prompt 148: dashboard and editor fixes (22 Nov–27 Dec; done)
+
+**Built on 22 Nov from `main` (`b623aa5`), copied into the live tree at Herman's word (14:12:07, then 17:14:46 for the two additions), V5 confirmed by Herman on 27 Dec.** Frontend and `tools/harness/` only: no backend file, no `frontend/package*.json`. Not pushed. Report: `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\148\report.md`.
+
+- **What it does** (one commit each; the pure logic is in new modules under `frontend/utils/`):
+  - **D1** (`c2d2fab`, `FloorMap.tsx`, `types/position.ts`, `utils/workerHover.ts`): the dashboard map's beacon tooltip is worked out again on every positions snapshot, with the cursor still. The ± radius follows new fixes, a beacon that moves away drops out, one that moves under the cursor is added, and the approximate line says "1 AP" or "2 APs" from `heard_by` (was "single AP").
+  - **D2** (`916e612`, Alerts page, `AlertList.tsx`, `utils/alertOrder.ts`): alerts newest first everywhere, with a Newest/Oldest first button on the Alerts page and a date filter (All dates, Today, Last 7 days, On a date). The tab counts follow the date filter only. Nothing is remembered on reload.
+  - **D3** (`2f734ad`, `APCCTVEditor.tsx`): while placing a device, a right-click or Esc cancels placing, and Esc closes the place dialog as Cancel does. Walls step 1 and Manage Zones keep the right-click that closes an outline.
+  - **D4** (`b8cbc2e`, `FloorMapArea.tsx`, `utils/dashboardFloor.ts`): the dashboard remembers the chosen building and floor in localStorage (`skye-dashboard-floor`), written only when one is picked. An inactive remembered floor falls back to the first active one and shows again once reactivated. Closes Open #34.
+  - **D5** (`a534a1f`, `CalibrationTool.tsx`, `utils/calibrationScale.ts`): saving the stored or suggested distance untouched keeps px/m exactly, on any floor, after Reset Points too; a moved point or an edited distance recomputes, rounded to 0.01 as before. A distance is shown to the centimetre, and the toast shows px/m to 2 decimals. Closes Open #35.
+  - **D6** (`b0fa135`, `ZoneEditor.tsx`, `PolygonDraft.tsx`): the zone editor's hint and New Zone form say a zone is saved as the rectangle around the corners placed. The zone itself is unchanged (Open #33).
+  - **D7** (`42d7bf0`, then `aabe57e` on 27 Dec; `CameraLiveView.tsx`, `utils/liveViewShape.ts`): the live view's box takes the stream's own shape once the video reports its size (16:9 until then), and the video covers it. Since `aabe57e` the border is drawn on top and the video reaches 1 px under it on every side. That hides a painted edge that falls up to a device pixel short (a black row at the bottom in SD at 125% zoom, found in Claude's recheck on 27 Dec). It crops about 1 px top and bottom and about 2 px each side.
+  - **D8** (`0727945`, `CriticalAlertBanner.tsx`, `AlertCard.tsx`, `FeedbackForm.tsx`, `utils/alertTime.ts`): alert times in the browser's local time and format (12-hour on this laptop), in the banner, the card and the detail, with the stored UTC string on hover. The banner no longer says "UTC".
+  - **Additions** (Herman, 22 Nov evening): `eebefc0`, report times (`reports/page.tsx`, `ReportCard.tsx`) in local time like D8; `0e91e85`, the Alerts page opens the alert a link names (`?id=`, as the dashboard's Active Alerts sends): it selects it on its tab once the list has loaded, does nothing for an unknown id, and acts on each id once (`utils/alertLink.ts`, `alertsLoaded` in the store, a `Suspense` wrapper).
+- **Herman's decisions:**
+  - **22 Nov, before building:** D5 keeps px/m for an untouched distance on any floor, after Reset Points too; D8 uses the browser's own time format.
+  - **22 Nov evening:** keep the four choices as built: a remembered building with no active floor is restored and shows "No Active Floor Plan" (D4); Last 7 days is today and the 6 days before in local dates, and an unreadable time is last and passes only All dates (D2); a distance is shown to the centimetre and the toast to 2 decimals (D5); Esc leaves the Rename AP and Edit camera dialogs alone (D3). Then the two additions.
+  - **27 Dec:** V5 confirmed; the camera fix committed as `aabe57e`; HANDOFF v14 on this branch, not pushed.
+- **Validation:**
+  - **V1, the Node check** (`tools/harness/f148_dashboard_check.ts`): **20 passed** (16 at D8, 20 with the additions). On `b623aa5` Node stops with `ERR_MODULE_NOT_FOUND`.
+  - **V2:** `tsc --noEmit --incremental false` exit 0 on every stage, on the final tree of 22 Nov and on `aabe57e`'s change (27 Dec); a negative control proved the runner. 143's Node check: 22 passed.
+  - **V3:** `commit_scan.py` over every stage diff, staged diff and message: no real value, name, MAC or address; only the placeholder MACs in the Node check's made-up `heard_by`.
+  - **V4:** each copy byte-identical by `cmp` (21, then 25 files); the backend didn't reload; `next dev` compiled the changed routes.
+  - **V5, the live check (Herman):** L0–L9 passed (the backup floor's APs removed in L4.1, Open #32). L7 first passed on Herman's word; Claude's recheck in Herman's Chrome on 27 Dec found the black row, fixed by `aabe57e` and checked clean in SD and HD at 100%, 125% and 150% (CSS zoom, each edge scanned pixel by pixel), and by Herman at 80% real browser zoom.
+  - **The current test counts (27 Dec, on `aabe57e`):** `selftest.py` PASS; the 28 in-process suites, 249 checks, all passed; the Node checks `f148_dashboard_check.ts` 20 passed and `f143_wall_guides_check.ts` 22 passed; `tsc` exit 0. See "Test harness".
+  - **The camera's stream sizes** (L7, the browser's `videoWidth` × `videoHeight` on this PC's camera): **HD 2688×1520, SD 848×480**, the same as the 5 Oct camera's.
+- **Left as it was** (Open #42): `patrolLogService.ts:19`; the safety-event picker's UTC dates (with 138); no scroll to an alert a link selects.
 
 ## Prompt 147b: a move is 3 of the last 5 fixes, and the anchor settles (20–22 Nov; accepted)
 
-**Accepted by Herman on 22 Nov, after its live check.** Built on 20 Nov, it implements F5t60, the rule Herman chose from 147's sweep that day (see "Prompt 147"). Not pushed.
+**Accepted by Herman on 22 Nov, after its live check.** Built on 20 Nov, it implements F5t60, the rule Herman chose from 147's sweep that day (see "Prompt 147"). Pushed on 22 Nov and on `main` since then.
 
 - **What it does** (`backend/services/safety_service.py`, `backend/config/settings.py`; `SYSTEM_OVERVIEW.md` §3.2, §7, §9 and §10 describe it):
   - **The move test:** an exact fix counts towards a move when it's 2 m (the epsilon) or more from the anchor. A move counts when the latest exact fix is away and so are 3 of the last 5 (`_completes_move()`, `safety_service.py:230`). Right after a seed, 3 of 3 or 3 of 4 is enough.
@@ -266,7 +306,7 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
   - **20 Nov:**
     - no cap on the median's list for now, with `F5t60c1800` noted for 140;
     - the three older suites' wording is left for 141;
-    - both 147 branches are pushed with `-u`, after v13 and the scans, on Herman's word.
+    - both 147 branches are pushed with `-u`, after v13 and the scans, on Herman's word (done on 22 Nov).
 - **The map fix (21 Nov),** committed on this branch at Herman's word:
   - **`b5f100d`:** the Patrol Reports page's route map is as wide as the dashboard's map from 1024 px up, and never wider than its card.
     - It uses 8 of the 12 columns of a grid at most 1600 px wide, through a container query (`globals.css`, "Patrol report map size").
@@ -448,7 +488,7 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
   - Commit only when asked, and split commits logically (frontend in its own commit).
   - Run `git diff --cached --stat` right before every commit.
   - **Push only when Herman says so.**
-  - Work goes on **fix branches** cut from `main`; until 147b is merged, 148's base is Herman's call (see "Where things stand"). A prompt that needs a branch says so.
+  - Work goes on **fix branches** cut from `main`; while 148 isn't merged, the next prompt's base (`main` or `fix/148-dashboard-editor`) is Herman's call. A prompt that needs a branch says so.
   - **HANDOFF.md and README.md are tracked.** Commit changes to them only when asked. Never modify `frontend/package*.json` (Herman's own lockfile update is `13491a9`) or `backend/encode.py`.
   - **The repo is public.** Never put the 134 review's text, or any description of a **security** finding (`SEC-xx`) that isn't fixed yet, into a tracked file, a commit message or a push. Correctness, reliability and documentation items can be described (the open threads below do), and so can fixed findings, whose IDs the commit messages already carry.
   - **Herman runs git commands himself from these messages**, including steps labelled as Claude's: on 16 Oct he ran the post-merge switch before anything was merged. Give him copy-paste commands in the order he should run them, with any precondition (such as "merged on GitHub") stated before the command. On 17 Nov he had Claude run the 145 push and the v9 commit and push, and on 18 Nov the 143 push and the v10 commit and push.
@@ -466,10 +506,10 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
   - Herman, and the **Codex agent in VS Code** (`codex.exe`, `node_repl`). Snapshot (byte-compare) the live files before work, and re-check before copying in.
   - Someone deleted the GitHub branch on 7 Oct.
 - **Browser data:** don't open Chrome's profile files (History, Sessions, IndexedDB, Cookies) unless Herman asks.
-- **Herman's Chrome:** don't use it (Claude in Chrome) without asking him first (Herman, 18 Nov). A browser test touches only test devices on an inactive floor.
+- **Herman's Chrome:** don't use it (Claude in Chrome) without asking him first (Herman, 18 Nov). A browser test touches only test devices on an inactive floor. On 27 Dec he asked Claude to recheck 148's L7 in it; that used one new tab, opened the camera's live view and changed nothing.
 - **Live system:**
   - Herman's dev backend is `uvicorn main:app --reload --host 0.0.0.0 --port 8000` (backend venv). `next dev` is on :3000.
-  - The live tree is on `fix/147b-man-down-moves`, so a backend started now runs 136, 142, 145, 143 and 147b together, with the map fix. Don't switch it to `main`, or to a branch cut from `main`, before 147b is merged: that brings back the one-fix rule, and a running backend reloads.
+  - The live tree is on `fix/148-dashboard-editor`: `main`'s backend (136, 142, 145, 143 and 147b, with the map fix) and 148's frontend. Switching it to `main` would drop 148's frontend changes; ask Herman before switching it at all.
   - Saving any `.py` under `backend/` reloads the backend. Each reload costs one new camera OpenAPI login, and produces a short burst of "RuntimeError: No response returned" tracebacks (see Open #15). On 17 Nov one was also followed by a 22 s Firebase hang (Open #15, parked for 140).
   - **go2rtc runs from Herman's own terminal** (`tools\go2rtc\.\start.ps1`). Herman decided on 7 Oct: no auto-start, and don't propose launchers again unless he asks.
   - **Never stop processes by name or path:** Herman's go2rtc and any scratch copy share an executable path. Stop only PIDs you started. (Claude killed Herman's go2rtc once on 7 Oct; `start.ps1` restarted it within 10 s.)
@@ -504,11 +544,12 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
 | — | camera status colours (3 Nov) | committed 16 Nov as `9f28798`; on `main` |
 | **145** | **alerts that stay dismissed** (acknowledge for everyone, the pop-up banner, no stillness repeat after a restart; the review's FE-02) | **on `main`** (5 commits); V1–V4 passed; **live check V5 passed 17 Nov** (L1, L2; L3 skipped) |
 | **143** | **the Floor Plans tab** (placement guides from the room's walls, camera direction, red Deactivate, names from the IP; its D5 fixes Open #29) | **on `main`** (13 commits); V1–V4 passed; **live check V5 passed 17–18 Nov, and L6 on 19 Nov** (its optional L6.4 didn't run) |
-| **147** | **the stillness-timer fix:** a move counts only after three fixes in a row (Open #31) | **superseded by 147b:** V1–V4 passed 19 Nov; **live check V5 failed at L1.3** (a red while walking, 20 Nov), and Herman called a STOP; F5t60 chosen from the DIAGNOSE sweep (20 Nov); 2 code commits and v12 on `fix/147-man-down-still`, not pushed |
-| **147b** | **the stillness-timer fix, revised:** a move is 3 of the last 5 fixes, and the anchor settles (F5t60; Open #31) | **accepted (Herman, 22 Nov):** in the live tree, not pushed (4 commits and v13 on `fix/147b-man-down-moves`, with the map fix); V1–V4 passed 20 Nov; **live check V5 complete:** L1 passed, L2 passed in its 22 Nov redo, and L3 passed for the worker; for the guard's L3 failure (STOP 3), the reruns point to the weaker guard beacon at a weak spot (Herman's reading; see "Prompt 147b"); push of both 147 branches on Herman's word |
-| **148** | **dashboard and editor fixes:** remembering the chosen floor and the calibration rounding (Open #34, #35) | **next**; its base (147b's branch, or `main` after a merge) is Herman's call; its live check removes the backup floor's three test APs |
+| **147** | **the stillness-timer fix:** a move counts only after three fixes in a row (Open #31) | **superseded by 147b:** V1–V4 passed 19 Nov; **live check V5 failed at L1.3** (a red while walking, 20 Nov), and Herman called a STOP; F5t60 chosen from the DIAGNOSE sweep (20 Nov); 2 code commits and v12, pushed 22 Nov and on `main` under 147b's |
+| **147b** | **the stillness-timer fix, revised:** a move is 3 of the last 5 fixes, and the anchor settles (F5t60; Open #31) | **accepted (Herman, 22 Nov), pushed 22 Nov and on `main`** (4 commits and v13, with the map fix); V1–V4 passed 20 Nov; **live check V5 complete:** L1 passed, L2 passed in its 22 Nov redo, and L3 passed for the worker; for the guard's L3 failure (STOP 3), the reruns point to the weaker guard beacon at a weak spot (Herman's reading; see "Prompt 147b") |
+| **148** | **dashboard and editor fixes** (D1–D8: the tooltip, alert order and dates, cancel placing, the remembered floor, the calibration scale, the zone wording, the camera box, local alert times; plus report times and the alert link; Open #34, #35) | **done:** 11 commits on `fix/148-dashboard-editor` from `main`, not pushed; V1–V4 passed 22 Nov; **live check V5 (L0–L9) confirmed by Herman 27 Dec**, with the camera-box fix `aabe57e` |
 | 133 | Ghost Patrol (evaluator, verdicts, `departed_at`, patrol enabled), plus the review's prerequisites | in the camera work after 139, with 146, 133a and 133-prep; 136 and 142 are on `main` |
-| 137–141 | rules and account controls (FE-02 moved to 145); reports and simulator; positioning; reliability; docs | planned: 139 right after 148, with the findings from 147 and 147b (Open #38, #39); then, after the camera work, 137, 144, 138, 140 and 141 (140 and 141 each have a note in #39) |
+| 137–141 | rules and account controls (FE-02 moved to 145); reports and simulator; positioning; reliability; docs | planned: **139 next**, with the findings from 147 and 147b (Open #38, #39); then, after the camera work, 137, 144, 138, 140 and 141 (140 and 141 each have a note in #39; 138 has one in #42) |
+| — | zones keep their drawn shape (Open #33) | planned after 144 (Herman, 27 Dec) |
 
 ## VIGI camera
 
@@ -545,6 +586,7 @@ The rest of this section is the Intern laptop and the 5 Oct camera, up to 16 Oct
   - `stream1`: H.264 High, 2688×1520, 25 fps;
   - `stream2`: H.264 High@3.0, 848×480, 25 fps, about 520 kbit/s with movement;
   - `stream6`: JPEG, 1 fps.
+  - **This PC's camera** (27 Dec, the browser's `videoWidth` × `videoHeight` in the live view, 148's L7): HD 2688×1520 and SD 848×480, the same sizes.
 - **RTSP:** port 554, Digest MD5, user `admin`. Audio is PCMA.
 - **Measured 6 Oct (stream2):**
   - An IDR every 2.0 s, starting with the first frame after PLAY.
@@ -651,7 +693,8 @@ The rest of this section is the Intern laptop and the 5 Oct camera, up to 16 Oct
 ### Frontend as built (camera parts)
 - **`CameraPanel`:** opened by clicking a camera marker.
   - Live video for admins; others see "Live view: admins only".
-  - An HD toggle, which opens a new connection.
+  - An HD toggle, which opens a new connection. Each opening starts in SD.
+  - **The video's box** (148, D7): the stream's own shape once the video reports its size, else 16:9; the video covers it and reaches 1 px under the border, which is drawn on top (`aabe57e`).
   - States: connecting, live, the backend's sentence, camera offline, failed, with Try again.
   - Status, health and checkpoint rows.
   - **"Alarm setup"** from `last_event_at`:
@@ -699,11 +742,11 @@ The rest of this section is the Intern laptop and the 5 Oct camera, up to 16 Oct
 | 18 Nov | Keep `origin/claude/repo-review-r1fviz` (no prune); no use of Herman's Chrome without asking, and browser tests only on test devices on an inactive floor; the no-multi-agent rule stands | standing |
 | 19 Nov | 136-L1 cut the AP reports with the Omada IoT Transport Stream switch, not a cable or a firewall rule, because the PC's only link runs through the APs | done |
 | 19 Nov | No waiting for the 60-minute reds in 143's L6.6: the restart test proves the red path at 1 minute | done |
-| 19 Nov | Zones should keep their drawn shape, and the dashboard should remember the chosen floor | requested (Open #33, #34) |
+| 19 Nov | Zones should keep their drawn shape, and the dashboard should remember the chosen floor | the floor: done by 148 (D4); zones: planned after 144 (Open #33) |
 | 19 Nov | 136, 142, 145 and 143 merged into `main` with fast-forward pushes, and the local `main` reset to `origin/main` at about 04:09 (Herman ran both); HANDOFF v11 committed straight onto `main`, as the v7 docs were, and pushed (Claude ran it) | done |
 | 19 Nov | 142-L2.2 and L4.1 passed on an earlier run, so only the backup floor's clean-up stays open from the live checks | standing (Open #32) |
-| 19 Nov | Next: Prompt 147, the stillness-timer fix (a move counts only after three fixes in a row), then Prompt 148, the dashboard and editor fixes (the chosen floor remembered, the calibration rounding) | 147 superseded by 147b, accepted 22 Nov; 148 next (Open #34, #35) |
-| 19 Nov | After 148: 139 (positioning), the camera work (146 for the alarms, 133a, 133-prep and 133), then 137, 144, 138, 140 and 141; zone shapes (Open #33) after 144, and only if a real zone needs a slanted edge; the test-feedback clean-up (Open #36) before any real AI report or the demo; the backup floor's three test APs removed in 148's live check | planned |
+| 19 Nov | Next: Prompt 147, the stillness-timer fix (a move counts only after three fixes in a row), then Prompt 148, the dashboard and editor fixes (the chosen floor remembered, the calibration rounding) | 147 superseded by 147b, accepted and pushed 22 Nov; 148 done 27 Dec (Open #34, #35 closed) |
+| 19 Nov | After 148: 139 (positioning), the camera work (146 for the alarms, 133a, 133-prep and 133), then 137, 144, 138, 140 and 141; zone shapes (Open #33) after 144, and only if a real zone needs a slanted edge; the test-feedback clean-up (Open #36) before any real AI report or the demo; the backup floor's three test APs removed in 148's live check | 148 done and the test APs removed; zone shapes changed on 27 Dec (below); the rest planned |
 | 19 Nov | 147 built from `main`'s tip (`e632d13`), with Herman's backend and frontend stopped during the build and tests; copied into the live tree at 16:58 at Herman's word; not pushed | done |
 | 20 Nov | 147's V5: Herman ran it on 19–20 Nov, and Claude checked it against the logs. L1.3 was rerun twice; the 14:39 rerun (3 minutes end to end) got a red while walking | failed at L1.3 |
 | 20 Nov | L1.3's failure is a STOP for 147: no push, and the move rule is revised. The single-position anchor (the 23:33:04 red, both L1.3 walks) is part of the revision. The 10:22:16 move is a note for 139 (Herman may have been near it). Man-down back at 60 | done: 147b revised the rule (Open #38 stands) |
@@ -712,7 +755,13 @@ The rest of this section is the Intern laptop and the 5 Oct camera, up to 16 Oct
 | 20 Nov | 147b: no cap on the median's list for now (`F5t60c1800` noted for 140); the three older suites' "fixes in a row" wording left for 141; both 147 branches pushed with `-u` after V5, v13 and the scans, on Herman's word | standing (Open #39, #37) |
 | 21 Nov | 147b's V5 L3: `guard-001` got no red, so STOP 3. No 147c; a side-by-side beacon test instead. The Patrol Reports map fix committed (`b5f100d`, `3235c32`), and the dwell setting kept out | done; dwell stays out (Open #41) |
 | 21 Nov | The guard's transmit power changed from +4 to 0 dBm at about 01:15; the worker laid at the guard's L3 spot as a rerun, with updates paused | done: the worker passed live |
-| 22 Nov | 147b's L2 accepted on its redo, without rerunning the 90 s rest; V5 complete and 147b accepted; F5t60s25 kept as a candidate, F5t60k46 out; the guard beacon to be replaced; next 148, then 139 with 147b's findings, and the older suites' wording in 141; HANDOFF v13 committed on `fix/147b-man-down-moves`, not pushed | standing (Open #39, #40) |
+| 22 Nov | 147b's L2 accepted on its redo, without rerunning the 90 s rest; V5 complete and 147b accepted; F5t60s25 kept as a candidate, F5t60k46 out; the guard beacon to be replaced; next 148, then 139 with 147b's findings, and the older suites' wording in 141; HANDOFF v13 committed on `fix/147b-man-down-moves` | standing (Open #39, #40) |
+| 22 Nov | Both 147 branches pushed with `-u` (12:32) and GitHub's `main` fast-forwarded to `b623aa5` (12:33); the local `main` reset to `origin/main`; 148 cut from `main` | done |
+| 22 Nov | 148: D5 keeps px/m for an untouched distance on any floor, after Reset Points too; D8 in the browser's own time format | done (`a534a1f`, `0727945`) |
+| 22 Nov | 148's four choices kept as built (D4, D2, D5, D3; see "Prompt 148"); two additions: report times in local time, and the Alerts page opening the alert a link names | done (`eebefc0`, `0e91e85`) |
+| 27 Dec | 148's V5 (L0–L9) confirmed; Claude rechecked L7 in Herman's Chrome at his word, and the camera-box fix was committed (`aabe57e`); 80% real zoom clean (Herman) | done |
+| 27 Dec | Zones keep the shape drawn, like the walls: planned after 144, no longer "only if a real zone needs a slanted edge" | planned (Open #33) |
+| 27 Dec | HANDOFF v14 committed on `fix/148-dashboard-editor` as its own commit; no push | done; the push on Herman's word |
 
 The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patrol) and section 8 (live view; **section 8 is partly superseded**, see Open #10).
 
@@ -741,7 +790,7 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
      - After a restart, one red came at 03:00:49: "nothing earlier for this spot", 47 ms, 85 alerts. An earlier red at that spot didn't count, because it had been resolved at 03:00:14.
      - With that alert unresolved and acknowledged, two more restarts raised nothing: "already raised for this spot", in 75 ms and 51 ms, 86 alerts, with new anchors 1.5 m and 1.1 m from the alert's.
      - After the beacon was carried around, a new red came at 03:12:30 with no restart-check line. It ended about 1 m from the old alert, which didn't block it, because the person had been seen moving.
-     - Before 147, single noisy fixes also counted as moving, which skipped this check for a still person (#31). **Since 147, and now 147b (in the live tree, not yet on `main`), a move needs several away fixes** (147b: 3 of the last 5), so the check now runs for a still beacon. On 20 Nov, after the 10:02 restart at 1 minute, it held back both beacons' reds at spots with unresolved reds ("already raised for this spot", 10:03:22 and 10:03:25).
+     - Before 147, single noisy fixes also counted as moving, which skipped this check for a still person (#31). **Since 147, and now 147b (on `main` since 22 Nov), a move needs several away fixes** (147b: 3 of the last 5), so the check now runs for a still beacon. On 20 Nov, after the 10:02 restart at 1 minute, it held back both beacons' reds at spots with unresolved reds ("already raised for this spot", 10:03:22 and 10:03:25).
 2. **`/alerts` was cleared before 5 Oct 11:13:** Herman did it (answered 9 Oct). Resolved.
 3. **Prompt 127** needs ground truth for the Sep 30 and Oct 1 captures. The captures themselves were in the Intern laptop's archive and aren't on this PC.
 4. **Prompt 129,** the null-RSSI grace period, is not started.
@@ -823,8 +872,8 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
     - With 143 the boxes stay empty and Save stays off until the real values load, with Retry. It passed 143's live check (L7).
 30. **A position update for a device that doesn't exist answers 500, not 404 (18 Nov; parked for 140).**
     - `PATCH …/aps/{ap_id}/position` (`routes/floor_routes.py:251`) and `PATCH …/cctvs/{cctv_id}/position` (`:388`) update the Firestore document without checking that it exists, so a drag of a device removed meanwhile gets a 500. Seen on 18 Nov for an AP. **Parked for 140** (Herman, 18 Nov).
-31. **Single noisy positions restarted the stillness clock (found 19 Nov). Fixed by Prompt 147b, accepted on 22 Nov** (in the live tree; not yet pushed or on `main`).
-    - 147b's rule, F5t60, is on `fix/147b-man-down-moves`. Still beacons get their 60-minute reds: V5's L3 worker, and both beacons in the 21 Nov evening rerun. Walks get no red while walking. Its known limits are #39, and the guard beacon's part in L3 is #40.
+31. **Single noisy positions restarted the stillness clock (found 19 Nov). Fixed by Prompt 147b, accepted on 22 Nov, pushed and on `main` since 22 Nov.**
+    - 147b's rule, F5t60, is on `main`. Still beacons get their 60-minute reds: V5's L3 worker, and both beacons in the 21 Nov evening rerun. Walks get no red while walking. Its known limits are #39, and the guard beacon's part in L3 is #40.
     - Prompt 147's first fix (three in a row) failed its live check at L1.3 and was replaced by 147b (see "Prompt 147").
     - The notes below are from before the fixes.
     - `check_man_down()` treats one exact fix 2 m or more from the anchor as movement. It moves the anchor, restarts the clock and clears the one-alert latch.
@@ -842,12 +891,14 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
       - the 10:22:16 note (#38);
       - the two-cluster swing seen at 03:05–03:11 on 19 Nov (147's V3). Even F5t60 counts it as moves in the first 60 s after a move;
       - 147b's known limits (#39).
-32. **The backup floor's clean-up (19 Nov; still to do).** The backup floor still has the three test APs and its zone `Test`. The APs are removed in Prompt 148's live check (Herman, 19 Nov); the zone still needs removing too, with no time set. The floor is inactive, so they do no harm meanwhile. The floor names are in `combined.md`.
-33. **Zones lose their drawn shape (Herman's request, 19 Nov).** Herman wants a zone to keep the shape drawn, as the walls do. A zone record stores only `x_min`, `x_max`, `y_min` and `y_max`, and `handleRightClick` in `ZoneEditor.tsx` saves the rectangle around the clicked corners. No version has stored the corners: it has worked this way since May (`9f98dc9`), and 143 only moved the drawing code. It's a new feature touching `models/zone.py`, `schemas/zone_schema.py`, `utils/zone_utils.py` (which zone a position is in), `FloorMap.tsx`, `ZoneEditor.tsx` and AI Detect, which returns rectangles. Search for `x_min` before planning it. **When:** after 144, and only if a real zone needs a slanted edge (Herman, 19 Nov).
-34. **The dashboard forgets the chosen floor (Herman's request, 19 Nov).** With two active floors, leaving the dashboard and coming back shows the first active floor again. `FloorMapArea.tsx` keeps `selectedFloorId` in component state, so it's lost when the page unmounts. Herman wants the choice remembered. It's a small frontend change, in Prompt 148.
-35. **Recalibrate moves the scale slightly when the distance isn't edited (19 Nov).** `CalibrationTool.tsx` rounds the suggested distance to 1 cm and recalculates the scale from it, so a short line shifts the scale: on the backup floor 37.11 became 37.18 with 1.79 m, then 37.09 with 1.81 m. Points far apart make it tiny. A small fix could keep the current scale when the suggested distance is saved unedited. Herman asked why it happens. Prompt 148 covers it.
+32. **The backup floor's clean-up (19 Nov): the test APs are done; the zone `Test` is still there.**
+    - **The three test APs:** removed by Herman in 148's live check (L4.1), before he activated the floor for L4.2 and deactivated it again in L4.3.
+    - **The zone `Test`:** still on the backup floor (Firestore, read-only, 27 Dec: one zone, no APs, the floor inactive). It still needs removing, with no time set. The floor is inactive, so it does no harm meanwhile. The floor names are in `combined.md`.
+33. **Zones lose their drawn shape (Herman's request, 19 Nov; restated 27 Dec). Planned after 144** (Herman, 27 Dec), no longer "only if a real zone needs a slanted edge". Herman wants a zone to keep the shape drawn, as the walls do. Since 148 (D6, `b0fa135`) the zone editor says a zone is saved as the rectangle around its corners. A zone record stores only `x_min`, `x_max`, `y_min` and `y_max`, and `handleRightClick` in `ZoneEditor.tsx` saves the rectangle around the clicked corners. No version has stored the corners: it has worked this way since May (`9f98dc9`), and 143 only moved the drawing code. It's a new feature touching `models/zone.py`, `schemas/zone_schema.py`, `utils/zone_utils.py` (which zone a position is in), `FloorMap.tsx`, `ZoneEditor.tsx` and AI Detect, which returns rectangles. Search for `x_min` before planning it. **When:** after 144 (Herman, 27 Dec; on 19 Nov it was "only if a real zone needs a slanted edge").
+34. **The dashboard forgets the chosen floor (Herman's request, 19 Nov). Closed: fixed by 148's D4 (`b8cbc2e`), passed V5's L4 on 27 Dec.** The choice is kept in localStorage (`skye-dashboard-floor`); an inactive remembered floor falls back to the first active one. The notes below are from before the fix. With two active floors, leaving the dashboard and coming back shows the first active floor again. `FloorMapArea.tsx` keeps `selectedFloorId` in component state, so it's lost when the page unmounts. Herman wants the choice remembered. It's a small frontend change, in Prompt 148.
+35. **Recalibrate moves the scale slightly when the distance isn't edited (19 Nov). Closed: fixed by 148's D5 (`a534a1f`), passed V5's L5 on 27 Dec** (an untouched distance kept 37.09 px/m on the backup floor, after Reset Points too). The notes below are from before the fix. `CalibrationTool.tsx` rounds the suggested distance to 1 cm and recalculates the scale from it, so a short line shifts the scale: on the backup floor 37.11 became 37.18 with 1.79 m, then 37.09 with 1.81 m. Points far apart make it tiny. A small fix could keep the current scale when the suggested distance is saved unedited. Herman asked why it happens. Prompt 148 covers it.
 36. **Test feedback is in the AI reports' context (19 Nov).** All 45 documents in Firestore `feedback` come from the live checks: 43 `fixed` and 2 `confirmed`, none `false_alarm`. `rag_service.py` offers them to the reports as "Similar past incidents". **When:** a short clean-up before any real AI report or the demo (Herman, 19 Nov).
-37. **Prompt 147's open questions (20 Nov): answered by Herman the same day. Only the push is still open.**
+37. **Prompt 147's open questions (20 Nov): answered by Herman the same day. Closed: the push was done on 22 Nov** (both branches with `-u`, then `main` fast-forwarded to `b623aa5`).
     1. **L1.3:** rerun twice, and it failed (see "Prompt 147"). **It was a STOP: 147 went on hold, and 147b revised its move rule** (accepted 22 Nov).
     2. **The untouched second red at 23:33:04 on 19 Nov:** part of 147's revision, not a 139 note. It has the same cause as L1.3's failure: the anchor comes from a single position.
     3. **The 10:22:16 move on 20 Nov:** Herman may have been near `guard-001` then, so the cause is uncertain. It's a note for 139 (#38).
@@ -863,7 +914,7 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
     2. **The single-position anchor (the 23:33:04 red, both L1.3 walks): moved to 147's revision** (Herman, 20 Nov), which is F5t60, built in Prompt 147b and accepted on 22 Nov. The 23:33:04 red is also in the safety report on slide 16 of Herman's deck.
     3. **By design, unchanged:** a set-down within 2 m of the anchor isn't a move, so the clock keeps running from the earlier anchor (`guard-001`, about 10:18 on 20 Nov). With F5t60 the anchor then follows the beacon as it settles. Its L2 red comes 60.2 minutes after the carry ended, which is how Herman decided to count that hour (20 Nov), and 53 minutes after the 10:18 shift.
 39. **147b's known limits, and notes for later prompts (22 Nov).** The evidence is under "Prompt 147b".
-    - **For 139 (positioning), after 148:**
+    - **For 139 (positioning), next:**
       1. a move re-anchors at an outlying fix, so one noise burst becomes 4–6 moves;
       2. an 8 s blockage at the nearest AP gave a still beacon 2 counted moves;
       3. V5's L1.1 carry, about 5 m by Herman's measure, showed as 2.3 m in the fixes;
@@ -887,6 +938,10 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
     - It lets an admin set the dwell that a compliant checkpoint visit needs, stored in its own document, `settings/patrol`, not in `settings/safety`.
     - Built and tested in an export only, with its new suite at 12/12. The patches, files and report are in `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\patrol-map-dwell\`.
     - Only on Herman's word. Part A, the map, is committed (`b5f100d`, see "Prompt 147b").
+42. **What 148 left as it was (22 Nov; found, not asked).**
+    - **`frontend/services/patrolLogService.ts:19`** slices `expected_arrival` to its UTC date, in `getDistinctShifts`, which nothing calls.
+    - **The Reports page's safety-event picker** (`reports/page.tsx:368`) shows `date_str`, the UTC date `llm_service.py:107` takes from the alert timestamps. Those are the AI reports' dates, so they go **with 138**, as do the dates inside a report's own text.
+    - **The Alerts page doesn't scroll to an alert a link selects** (148's `?id=`): the card is selected and highlighted but may be further down the list.
 
 ## Test harness (`tools/harness/`; `tools/harness/README.md` has the commands)
 - **Point it at a `git archive` export, never the live `backend/`:**
@@ -930,12 +985,15 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
   | `f147_move_confirm_inprocess.py` (147, 147b) | **10/10** (on the code before 147 it failed 7; 147b changed #1, #3 and #8 for its rule) |
   | `f147b_move_window_inprocess.py` (147b) | **10/10** (on 147's tip it fails 8, both walk checks among them) |
 
-  - **143's maths check is Node, not Python:** from PowerShell, `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools\harness\f143_wall_guides_check.ts`. Expect `22 passed`. It needs `frontend/utils` beside `tools/`.
+  - **The Node checks** (frontend logic, not Python), from PowerShell, each needing `frontend/utils` beside `tools/`:
+    - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools\harness\f143_wall_guides_check.ts` (143): expect `22 passed`;
+    - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools\harness\f148_dashboard_check.ts` (148): expect `20 passed`. On `main`'s code it stops with `ERR_MODULE_NOT_FOUND`.
+  - **The current counts (27 Dec, on `aabe57e`):** `selftest.py` PASS and the 28 in-process suites above at their counts, **249 checks, all passed** (an export of `backend` and `tools`, run with `skye-scratch\147b\run_suites.sh`); both Node checks as above. `run_smoke.py` and `vigi_131_test.py` weren't run (they start servers); 148 changed no backend file.
   - The 135 tests are `sec04`, `sec01`, `cor05`, `cor12`, `cor01` and `cor08`. All six fail or crash on `2f00309`, the code before 135.
   - COR-05 and COR-12 fake the simulators' HTTP client and send them to a dead port. The harness tripwire doesn't cover `localhost`, and `localhost:8000` is the live backend.
   - The review's fix plan asks every later prompt to add an in-process test for each finding it closes.
-  - The 136, 142, 145 and 143 suites are on `main` since 19 Nov. 147's new suite and its changes to three older ones are only on the 147 branches, and 147b's suite and its changes to 147's only on `fix/147b-man-down-moves`. Each of the three older suites still passes at its count on `main`'s code, because it reads the setting and falls back to 1. The reports have each suite's result on the code before the change.
-  - `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\147b\run_suites.sh <export> <repo>` runs `selftest.py` and the 28 in-process suites one at a time, from inside the export, and prints each one's last result line. On 147b's code (20 Nov), all 249 checks passed. (`skye-scratch\147\run_suites.sh` is 147's version, with 27 suites.)
+  - The 136, 142, 145 and 143 suites are on `main` since 19 Nov, and 147's and 147b's since 22 Nov. 148's Node check is only on `fix/148-dashboard-editor`. The reports have each suite's result on the code before the change.
+  - `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\147b\run_suites.sh <export> <repo>` runs `selftest.py` and the 28 in-process suites one at a time, from inside the export, and prints each one's last result line. On 147b's code (20 Nov) and on 148's (`aabe57e`, 27 Dec), all 249 checks passed. (`skye-scratch\147\run_suites.sh` is 147's version, with 27 suites.)
   - Since 136, `run_smoke.py`'s sweeper also raises `positioning_offline` for the seeded stale worker.
   - **Never pass `--backend-dir` to `selftest.py`:** its first argument is a scratch folder, and a runner once wrote a `--backend-dir/` folder into the repo root.
 
@@ -1025,9 +1083,9 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
   The scratchpad is temporary.
 
 ## Suggested first message in the new chat
-"Continue from HANDOFF.md v13. Before anything else:
-1. Run `git status`, `git log --oneline -20` and `git ls-remote --heads origin` fresh. The live tree is on `fix/147b-man-down-moves`: Prompt 147b's two commits, the map fix's two and the HANDOFF v13 commit, on top of `fix/147-man-down-still` (147's three commits on `main`'s `e632d13`), all local only. 147b is accepted; the push of both 147 branches is on my word. Ask me before committing or pushing anything. Don't merge, don't switch the live tree's branch, and don't prune (keep `origin/claude/repo-review-r1fviz`).
-2. Read "Prompt 147b" and Open #1, #15, #31, #37, #38, #39 and #40 here.
+"Continue from HANDOFF.md v14. Before anything else:
+1. Run `git status`, `git log --oneline -20` and `git ls-remote --heads origin` fresh. The live tree is on `fix/148-dashboard-editor`: Prompt 148's 11 commits and the HANDOFF v14 commit on `main`'s `b623aa5` (147 and 147b, pushed 22 Nov). 148 is done; its push is on my word, unless I've pushed it since. Ask me before committing or pushing anything. Don't merge, don't switch the live tree's branch, and don't prune (keep `origin/claude/repo-review-r1fviz`).
+2. Read "Prompt 148", "Prompt 147b" and Open #1, #15, #31, #38, #39, #40 and #42 here.
 3. Check what's running (backend on :8000, `next dev` on :3000, go2rtc on :1984), this PC's network address and the free memory, and don't start, stop or restart my servers.
 
-Then I'll give you Prompt 148, the dashboard and editor fixes. Change nothing before it. After 148 come 139 (with the findings from 147 and 147b), the camera work (146, 133a, 133-prep and 133), then 137, 144, 138, 140 and 141, as the plan here lists. Leave `man_down_minutes` and `backend/encode.py` alone, keep secrets out of all output and addresses, MACs, key IDs and real names out of tracked files, no multi-agent workflows or subagents, and don't use my Chrome without asking; a browser test touches only test devices on an inactive floor."
+Then I'll give you Prompt 139, positioning (with the findings from 147 and 147b, Open #38 and #39). Change nothing before it. After 139 come the camera work (146, 133a, 133-prep and 133), then 137, 144, 138, 140 and 141, with zone shapes (Open #33) after 144, as the plan here lists. Leave `man_down_minutes` and `backend/encode.py` alone, keep secrets out of all output and addresses, MACs, key IDs and real names out of tracked files, no multi-agent workflows or subagents, and don't use my Chrome without asking; a browser test touches only test devices on an inactive floor."
