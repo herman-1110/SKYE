@@ -59,6 +59,7 @@ from services import live_view_service
 from services.camera_detection_buffer import detection_buffer
 from services.camera_discovery_service import camera_discovery_service
 from services.camera_health_service import camera_health_service
+from services.ghost_patrol_service import ghost_patrol_service
 from services.safety_service import safety_service
 from services.simulation_cleanup import all_simulated_position_keys, remove_positions
 from services.vigi_service import vigi_service
@@ -132,6 +133,13 @@ async def lifespan(app: FastAPI):
         # Prompt 131b: one discovery round now, then every VIGI_DISCOVERY_INTERVAL_S (0 = off).
         asyncio.create_task(camera_discovery_service.discovery_loop()),
     ]
+    # Prompt 133: check patrol visits against the checkpoints' cameras.
+    if settings.GHOST_PATROL_ENABLED:
+        tasks.append(asyncio.create_task(ghost_patrol_service.loop()))
+        logging.info("[GHOST] Ghost Patrol is on: an alert after %g s at a checkpoint with no person in view "
+                     "(%g s allowed around each people event)", settings.GHOST_PATROL_UNSEEN_S, settings.GHOST_PATROL_PAD_S)
+    else:
+        logging.info("[GHOST] Ghost Patrol is off (GHOST_PATROL_ENABLED)")
     yield
     # Prompt 135 (CON-04): stop a running simulation first, while the loop and
     # the thread pool still run, so its finally block removes its people.

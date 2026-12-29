@@ -27,6 +27,9 @@ class Settings:
     PATROL_PROXIMITY_RADIUS_M: float
     PATROL_PROXIMITY_EXIT_MARGIN_M: float
     PATROL_NO_PATROL_DWELL_RATIO: float
+    GHOST_PATROL_ENABLED: bool
+    GHOST_PATROL_PAD_S: float
+    GHOST_PATROL_UNSEEN_S: float
     MAN_DOWN_MINUTES: int
     MAN_DOWN_MOVEMENT_EPSILON_M: float
     MAN_DOWN_STALE_SECONDS: float
@@ -185,6 +188,17 @@ def _load() -> Settings:
         # PATROL_PROXIMITY_RADIUS_M, to be tuned once real multi-checkpoint
         # window data exists.
         PATROL_NO_PATROL_DWELL_RATIO=float(os.environ.get("PATROL_NO_PATROL_DWELL_RATIO", "0.5")),
+        # Ghost Patrol (Prompt 133, services/ghost_patrol_service.py): a guard's
+        # beacon at a checkpoint whose camera sees no person. False: no visit
+        # is checked and nothing is added to the patrol logs.
+        GHOST_PATROL_ENABLED=os.environ.get("GHOST_PATROL_ENABLED", "true").lower() == "true",
+        # A person counts as in view for this long before and after each of the
+        # camera's PEOPLE events, so gaps between events up to twice this are bridged.
+        GHOST_PATROL_PAD_S=float(os.environ.get("GHOST_PATROL_PAD_S", "10")),
+        # How long the beacon must be at one checkpoint in one patrol cycle with
+        # no person in view before the alert. On the 28 Dec recording a guard
+        # who was elsewhere was put at a checkpoint for up to 23 s a cycle.
+        GHOST_PATROL_UNSEEN_S=float(os.environ.get("GHOST_PATROL_UNSEEN_S", "30")),
         MAN_DOWN_MINUTES=int(os.environ.get("MAN_DOWN_MINUTES", "5")),
         # Radius (m) within which a person counts as "not moving" for man-down.
         # With RSSI_NOISE_STD=3.0 and PATH_LOSS_EXPONENT=2.5 a stationary beacon's

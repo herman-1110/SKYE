@@ -1,10 +1,10 @@
 """Recent camera detections, in memory, per camera_key (Prompt 131 T7).
 
 The last 15 minutes of normalized alarm events for each camera, for the
-dashboard's camera panel now and for Ghost Patrol's matching window in 133
-(design §4). Nothing here is persisted: a restart empties it, which is why
-process_started_at is reported with every read - a window that overlaps a
-restart can't claim "no human seen".
+dashboard's camera panel and for Ghost Patrol (Prompt 133, design §4). Nothing
+here is persisted: a restart empties it, which is why process_started_at is
+reported with every read - a window that overlaps a restart can't claim "no
+human seen".
 
 Own lock; never touches positioning_service.pipeline_lock. Per-process state:
 under more than one worker each would hold its own buffer (same caveat as
@@ -16,7 +16,7 @@ from collections import deque
 from typing import Deque, Dict, Iterable, List, Optional, Tuple
 
 from models.camera_detection import CameraDetection
-from utils.timestamp_utils import utcnow_iso
+from utils.timestamp_utils import parse_iso, utcnow_iso
 
 WINDOW_S = 15 * 60
 # A busy camera sent ~20 pushes/min on 5 Oct, some with two events each; 4000
@@ -28,6 +28,7 @@ class DetectionBuffer:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._by_camera: Dict[str, Deque[Tuple[float, dict]]] = {}
+        self._dropped_at: Dict[str, float] = {}
         self.process_started_at: str = utcnow_iso()
 
     def mark_process_start(self) -> None:
@@ -71,11 +72,30 @@ class DetectionBuffer:
             self._prune(entries, now)
             return [dict(item) for _, item in reversed(entries)]
 
+    def people_between(self, camera_key: str, after: float, until: float) -> List[float]:
+        """When this camera's PEOPLE events came in, after < t <= until (unix s).
+        Only as good as complete_since()."""
+        with self._lock:
+            return [t for t, item in self._by_camera.get(camera_key, ()) if item["is_human"] and after < t <= until]
+
+    def complete_since(self, camera_key: Optional[str]) -> float:
+        """From when (unix s) every event of this camera is still here: this
+        process's start, or later once entries have aged out, been pushed out
+        by newer ones or been dropped."""
+        since = max(parse_iso(self.process_started_at).timestamp(), time.time() - WINDOW_S)
+        with self._lock:
+            since = max(since, self._dropped_at.get(camera_key, 0.0))
+            entries = self._by_camera.get(camera_key)
+            if entries and len(entries) == MAX_ENTRIES_PER_CAMERA:
+                since = max(since, entries[0][0])
+        return since
+
     def drop(self, camera_key: Optional[str]) -> None:
         if not camera_key:
             return
         with self._lock:
             self._by_camera.pop(camera_key, None)
+            self._dropped_at[camera_key] = time.time()
 
 
 detection_buffer = DetectionBuffer()
