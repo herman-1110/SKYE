@@ -35,8 +35,8 @@ Traditional safety patrols rely on manual logbooks and radio check-ins. Supervis
 |---|---|
 | No real-time location | BLE beacon RSSI from Omada APs → log-distance path loss → weighted multilateration (3 or more APs, then a Kalman filter) or a nearest-AP estimate (1–2 APs, unsmoothed) → live floor map, on several active floors at once (§3.1, §3.7) |
 | Delayed incident response | Collision prediction on every computed position; man-down after a configurable stillness time (default 5 min) or a loss of signal (a 60 s sweep); critical pop-ups on every dashboard until an admin acknowledges them or someone resolves them (§3.2) |
-| Unverifiable patrol compliance | A real-time patrol tracker logs each checkpoint visit with its dwell time and raises a patrol violation when a window closes with checkpoints missed or too short (§3.3). Camera cross-verification of visits is designed but not built yet (§9b) |
-| Ghost patrol / proxy fraud | A ghost-patrol alert when a guard's beacon is at a checkpoint but no camera confirms a person. The cameras already push people-detection events (§3.12); so far only the events simulation raises the alert (§9b) |
+| Unverifiable patrol compliance | A real-time patrol tracker logs each checkpoint visit with its dwell time and raises a patrol violation when a window closes with checkpoints missed or too short (§3.3). Visits to a checkpoint with a camera are checked against what the camera saw (§3.3) |
+| Ghost patrol / proxy fraud | A ghost-patrol alert when a guard's beacon is at a checkpoint for 30 s in one patrol cycle while the camera linked to it sees no person (§3.3) |
 | Manual post-shift reporting | LLM-generated audit reports for patrol shifts and safety events (Gemini through the google-genai SDK, with the model set in configuration), with similar past incidents from alert feedback as context for patrol reports (§3.8); plus a per-guard, per-cycle patrol report built without an LLM (§3.3) |
 | No central operations view | A Next.js dashboard: floor map with devices and camera direction, personnel panel, alert feed, device status, and a camera panel with live video for admins (§3.9) |
 
@@ -68,7 +68,7 @@ Traditional safety patrols rely on manual logbooks and radio check-ins. Supervis
 │   → Kalman [x, y, vx, vy] → predict ahead → pixels and zone        │      │
 │ SafetyService: man-down (per position + 60 s signal-loss sweep) ·  │      │
 │   collision · PatrolTrackerService (patrol logs, violations) ·     │      │
-│   ghost patrol (events simulation only)                            │      │
+│   GhostPatrolService (visits against the cameras, every 5 s)       │      │
 │ Camera services: alarm ingest → 15-min detection buffer ·          │      │
 │   RTSP-port liveness · OpenAPI health · ONVIF discovery ·          │      │
 │   live-view signalling and the go2rtc config                       │      │
@@ -148,10 +148,11 @@ The browser never writes RTDB or Firestore: it streams live data from Firebase a
 
 ### 3.2 Safety Alert Detection (6 Types)
 
-`SafetyService` (`backend/services/safety_service.py`) raises each alert as an `AlertRecord` (`backend/models/alert.py`) and writes it to RTDB `/alerts/{alert_id}` through `AlertRepository`. The checks run from three places:
+`SafetyService` (`backend/services/safety_service.py`) raises each alert as an `AlertRecord` (`backend/models/alert.py`) and writes it to RTDB `/alerts/{alert_id}` through `AlertRepository`. The checks run from four places:
 
 - **After every computed position** (an exact solve on either ingest path, or the Omada path's <3-AP proximity fallback): `run_all_checks()` runs `check_man_down()`, then the patrol tracker (§3.3), then `check_collision()` over every record in `/positions`, all inside `positioning_service.pipeline_lock`.
 - **Every 60 s:** `_man_down_stale_loop()`, a task started by the FastAPI lifespan in `main.py`, runs `check_man_down_stale()`, so a beacon that stops reporting is still caught.
+- **Every 5 s:** `GhostPatrolService`'s loop, also started by the lifespan, checks guards' checkpoint visits against the linked cameras and calls `verify_multimodal()` (§3.3).
 - **From the events simulation:** its scripted ghost and missed-checkpoint events call `verify_multimodal()` and `check_patrol_compliance()` directly (§3.4).
 
 | Alert type (`cause`) | Trigger | On the dashboard |
@@ -162,7 +163,7 @@ The browser never writes RTDB or Firestore: it streams live data from Firebase a
 | `positioning_offline` (no person or zone) | The sweep finds that no AP placed on an active floor has reported within `AP_SILENT_AFTER_S`, though at least one has reported before | Amber pop-up |
 | `collision` | A worker's and a forklift's Kalman-predicted positions, `COLLISION_ALERT_SECONDS` ahead, are closer than `collision_distance_m` | Red pop-up, `<worker> ↔ <forklift>` |
 | `patrol_violation` (`missed_checkpoint`, `short_dwell`, `no_patrol`) | At a patrol window's close, from live guard positions (§3.3): a checkpoint whose best visit was missed or shorter than `MIN_DWELL_SECONDS`, or a guard who was on the floor but didn't patrol. | Alert lists only |
-| `ghost_patrol` | A guard's tag reached a checkpoint but the camera didn't confirm a person (`verify_multimodal()`). Its only caller is the events simulation's scripted ghost event. | Alert lists only |
+| `ghost_patrol` | A guard's beacon was at one checkpoint for `GHOST_PATROL_UNSEEN_S` in one patrol cycle with no person in view of the camera linked to it (§3.3). Also the events simulation's scripted ghost event. | Alert lists only |
 
 **Thresholds.** Two values can be changed while the backend runs: `man_down_minutes` (whole minutes, 1–60) and `collision_distance_m` (0.5–10 m). They live in the Firestore doc `settings/safety`, which startup creates from `MAN_DOWN_MINUTES` (default 5) and `COLLISION_DISTANCE_M` (default 2.0) when it's missing. The rest are configurable in `.env` and read at startup; the main ones are below, and §10 lists them all (code defaults from `backend/config/settings.py`):
 
@@ -244,7 +245,18 @@ exact guard position (POST /telemetry/omada or POST /telemetry)
   - at most one `patrol_violation` with `cause` `no_patrol` (`check_patrol_window_no_patrol()`): the guard was seen in the window but reached no checkpoint, or reached exactly one on a route of two or more and stayed there for at least `PATROL_NO_PATROL_DWELL_RATIO` of the window (configurable, default 0.5). A guard not seen in the window raises nothing;
   - then the next cycle starts, with a new `cycle_id`.
 - **Limits:** state is in memory, per process. A restart drops open cycles, a cycle closes only when that guard's next exact position arrives, and a single worker process is assumed.
-- `ghost_patrol` comes only from the `events` simulator (§3.4, §9b).
+- **Publishing:** the tracker hands every exact position inside a checkpoint, and every real visit it closes, to `patrol_visit_feed` for the camera check below. It doesn't know who reads them, and a failure there changes nothing for the tracker, position ingest or man-down.
+
+**Ghost Patrol: visits against the camera** (`backend/services/ghost_patrol_service.py`)
+
+A loop beside the tracker, every 5 s, never under `pipeline_lock`. It reads the published visits, open ones included, and the `PEOPLE` events in the detection buffer (§3.12).
+
+- **Unseen time:** the beacon is at the checkpoint and no linked camera sent a `PEOPLE` event within `GHOST_PATROL_PAD_S` (default 10 s) before or after. `MOTION` alone doesn't count as a person. Only time between exact positions at most `POSITION_EXACT_HOLD_SECONDS` + 5 s apart counts, so a beacon that goes silent doesn't add any. A second is judged 15 s later: the pad, and 5 s for a slow push.
+- **Alert:** one guard's unseen time at one checkpoint over one cycle, all its visits together, reaches `GHOST_PATROL_UNSEEN_S` (default 30 s): one `ghost_patrol` through `verify_multimodal()`, at most one per guard, checkpoint and cycle. With nobody in view that is 45 to 50 s after the beacon arrives; when a person was in view and walks off, 55 to 60 s after the camera's last `PEOPLE` event.
+- **Which cameras count:** those whose checkpoint is this AP (`checkpoint_ap_id`). A person on any of them is enough. Time counts as unseen only while every one of them is online (the dashboard's 10 s rule), had an alarm accepted in the last 24 h, doesn't have its human detection off (`alarm_config` `mismatch`), and has been watched by this process without a break. Anything else is unknown, and unknown never alerts.
+- **On the patrol log,** once a visit has closed: `camera_verdict` (`seen`, `not_seen`, or `unknown` with a `camera_reason`), `unseen_seconds`, `human_events_in_window`, `camera_keys` and `departed_at`; `vigi_detected` becomes true only for `seen`. A visit is `not_seen` when its own unseen time reaches the limit or the camera saw nobody at all, so a short visit can be `not_seen` without an alert. Skipped checkpoints and simulators' logs are never checked and have none of these fields.
+- **Restart:** the check's memory is lost. A visit from before the restart, or one that starts within a minute of it, is unknown, and an alert already in `/alerts` for that cycle isn't raised again.
+- **Limits:** the camera sees a person, not which one, so anyone in its detection area pauses the unseen time. The position can put a guard at a checkpoint from up to about 4 m away, so the detection area should be as wide as the view allows, up to about 4 m around the AP. State is per process, as with the tracker.
 
 **Viewing patrols**
 - **Patrol Reports page** (`/dashboard/patrol-reports`, any approved user): a per-guard, per-cycle checkpoint report built in the browser, with no LLM. On screens 1024 px and wider its floor plan is drawn as wide as the dashboard's (8 of 12 columns of a grid at most 1600 px wide; `globals.css`, "Patrol report map size"); in print it takes the page's full width. It is not the AI Reports page's "Patrol Reports" tab (§3.8).
@@ -467,14 +479,15 @@ A beacon is identified by its iBeacon triple, key `"<uuid, lower-cased>:<major>:
 
 ### 3.12 VIGI Camera Integration
 
-TP-Link VIGI IP cameras are placed on a floor like APs and connected to SKYE in four ways: the camera **pushes its alarm events** to the backend; the backend **checks each camera's health** and **finds cameras on the local network**; and admins **watch live video** through go2rtc. Camera events are kept for 15 minutes and shown in the dashboard's camera panel, but nothing uses them yet to confirm patrol checkpoint visits: Ghost Patrol's camera check is not built (§3.2, §9b).
+TP-Link VIGI IP cameras are placed on a floor like APs and connected to SKYE in four ways: the camera **pushes its alarm events** to the backend; the backend **checks each camera's health** and **finds cameras on the local network**; and admins **watch live video** through go2rtc. Camera events are kept for 15 minutes, shown in the dashboard's camera panel, and used by Ghost Patrol to check patrol checkpoint visits (§3.3).
 
 ```
 Alarms
   camera ── POST /vigi/alarm/<secret> (backend port) ──► VigiService.handle_alarm
   └─► only a registered MAC from its registered IP: vigi_alarm_parser
       └─► DetectionBuffer (in memory, last 15 min, per camera_key)
-          └─► GET …/cctvs/{id}/detections ──► CameraPanel (every 3 s)
+          ├─► GET …/cctvs/{id}/detections ──► CameraPanel (every 3 s)
+          └─► GhostPatrolService (every 5 s, §3.3)
 
 Health and discovery (default intervals; every write through cctv_repository.update_heartbeat)
   liveness_loop    TCP connect to port 554, every 5 s ──► last_seen
@@ -493,7 +506,7 @@ Live view
 - **`camera_key`** is `<source_type>:<MAC without separators>:<channel>`. It is derived, not stored, and it keys the detection buffer, the OpenAPI client, and go2rtc's stream names (§5.3).
 - **Create, edit and delete go through `CCTVService`**: `(device_mac, channel)` is unique across all floors, and a create, or an edit that includes the IP, MAC or channel, queues an immediate health check (`camera_health_service.check_now`).
 - **Dashboard:** the camera dialog requires a MAC and an IPv4 address, since alarms are only accepted from that address (§3.13).
-- **Checkpoint link:** a camera can name the checkpoint AP it covers (`checkpoint_ap_id`, an AP on its own floor); deleting that AP clears the link. Only Manage Devices and the camera panel show it so far; Ghost Patrol will use it (§4.8).
+- **Checkpoint link:** a camera can name the checkpoint AP it covers (`checkpoint_ap_id`, an AP on its own floor); deleting that AP clears the link. Ghost Patrol checks visits to that checkpoint against this camera (§3.3). Several cameras can name the same one.
 
 **Alarm push: `POST /vigi/alarm/{path_secret}`** (`backend/routes/vigi_routes.py`, `backend/services/vigi_service.py`)
 - The camera's Alarm Server posts each event straight to the backend's port, so the backend must listen on the LAN (§9b). The camera sends no authentication header, so **the path segment is the credential**.
@@ -529,7 +542,7 @@ Live view
 - A camera can store which way it faces on the floor plan: `facing_deg`, in degrees clockwise from the top of the plan (0 to under 360), and `fov_deg`, its field of view (10–360). The direction is for display only: nothing else in the backend reads it (§3.13).
 
 **Detections and the camera panel** (`backend/services/camera_detection_buffer.py`, `frontend/components/map/CameraPanel.tsx`)
-- `DetectionBuffer` keeps the last **15 minutes** of accepted events per `camera_key` in memory.
+- `DetectionBuffer` keeps the last **15 minutes** of accepted events per `camera_key` in memory. `people_between()` gives Ghost Patrol the `PEOPLE` events between two times, and `complete_since()` the time since which a camera's events are all there (§3.3).
 - Clicking a camera marker on the dashboard map opens the **camera panel**. Alarm setup is judged from what actually arrives, since the camera's API can't read its Alarm Server settings: "Working" when the last accepted alarm is under 24 hours old.
 
 ### 3.13 Floor Plans Editor
@@ -554,13 +567,13 @@ The Floor Plans tab (`app/dashboard/floor-plans/page.tsx`). Every approved user 
 
 ## 4. Future Improvements
 
-4.1–4.3 are done and kept for reference; 4.8 onward is the plan as of 18 November 2026.
+4.1–4.3 and 4.8 are done and kept for reference; 4.9 is the plan as of 18 November 2026.
 
 ### 4.1 Patrol Route Overlay on Floor Map
 **Done.** The live map draws the route as a faint dashed line through its APs while patrol is enabled; direction arrows, checkpoint states, arrival times and dwell-sized markers are on the Patrol Reports page (§3.3, §3.9).
 
 ### 4.2 Real BLE Checkpoint Tracker (`patrol_tracker_service.py`)
-**Done for BLE.** `PatrolTrackerService` logs live checkpoint visits with their dwell and raises `patrol_violation` (`missed_checkpoint`, `short_dwell`, `no_patrol`) as each window closes (§3.3). The camera half isn't built: the tracker writes `vigi_detected=False` placeholders and never calls `verify_multimodal()`, so `ghost_patrol` still can't fire from real hardware (§4.8, §9b).
+**Done.** `PatrolTrackerService` logs live checkpoint visits with their dwell and raises `patrol_violation` (`missed_checkpoint`, `short_dwell`, `no_patrol`) as each window closes (§3.3). It stays camera-unaware: `GhostPatrolService` checks the visits against the cameras (§4.8).
 
 ### 4.3 RAG Re-enable
 **Done.** Re-enabled on the `google-genai` SDK with `gemini-embedding-001`: patrol reports get the most similar past alert feedback as context (§3.8).
@@ -598,13 +611,12 @@ Not built. A page of patrol compliance trends over time: checkpoint hit rate per
 Not built. A read-only, mobile-optimised view for supervisors on the floor: live positions, active alerts, and acknowledging (admins) and resolving alerts from a phone, without the admin configuration panels. Both actions exist on the desktop dashboard (§3.2, §3.9), whose shell is a desktop layout with a fixed sidebar.
 
 ### 4.8 Ghost Patrol Evaluator
-Planned next: the camera half of patrol verification, as designed in section 7 of `docs/vigi-integration-design.md`, with its prerequisites.
-- An evaluator, outside the pipeline lock, takes each real checkpoint visit the tracker closes and looks for `PEOPLE` events from the cameras linked to that checkpoint (`checkpoint_ap_id`, §3.12), in the visit's window padded by 10 s on each side.
-- The verdict is stored on the patrol log, which also gains `departed_at`. `alarm_config` (mismatch or unknown) is to feed into the verdicts in some form, and the project owner draws each camera's detection area.
-- Only a "not seen" verdict raises `ghost_patrol`, through `verify_multimodal()`, at most once per guard, checkpoint and cycle: the limit `verify_multimodal()` lacks today.
-- Patrol is switched on for the real floors, where it stays off until then.
+**Built.** `GhostPatrolService` checks each real checkpoint visit, also while it's still open, against the `PEOPLE` events of the cameras linked to that checkpoint, stores a verdict on the patrol log and raises `ghost_patrol` (§3.3). `docs/vigi-integration-design.md` section 7 has the plan it grew from and what changed.
 
-It also needs the camera's alarms to get through (§9b).
+It works only where all of this is set up:
+- patrol enabled with a route on the floor (§3.3);
+- a camera whose checkpoint is an AP on that route (§3.12);
+- the camera's human detection on, sending to its Alarm Server, with the detection area drawn as wide as the view allows, up to about 4 m around the AP, in the camera's own page.
 
 ### 4.9 Planned Work After Ghost Patrol
 After Ghost Patrol, the plan continues in this order:
@@ -654,6 +666,7 @@ Not built: video plays only in a browser on the machine that runs go2rtc (§3.12
   | Task | What it does |
   |---|---|
   | `_man_down_stale_loop()` | Every 60 s, runs `SafetyService.check_man_down_stale()` in a worker thread: signal-loss man-down and `positioning_offline`, independent of telemetry arrival |
+  | `ghost_patrol_service.loop()` | Every 5 s, checks guards' checkpoint visits against the linked cameras in a worker thread (§3.3); not started when `GHOST_PATROL_ENABLED` is false |
   | `camera_health_service.liveness_loop()` | A TCP connect to each camera's RTSP port every `VIGI_LIVENESS_INTERVAL_S` (default 5 s) |
   | `camera_health_service.openapi_loop()` | The camera OpenAPI health check: first after `VIGI_OPENAPI_START_DELAY_S` (default 60 s), then every `VIGI_OPENAPI_INTERVAL_S` (default 300 s) |
   | `camera_discovery_service.discovery_loop()` | An ONVIF discovery round at startup, then every `VIGI_DISCOVERY_INTERVAL_S` (default 60 s; 0 turns it off) |
@@ -834,7 +847,7 @@ Dataclasses in `backend/models/` (plus `BeaconIdentity` in `config/`); each is s
 | `BuildingRecord` | `buildings/{id}` | id, name, description, user_id (creator), created_at |
 | `FloorRecord` | `buildings/{b}/floors/{id}` | id, building_id, name, floor_number, url, storage_path, is_active, uploaded_at, scale_pixels_per_meter, image_width_px, image_height_px, patrol_enabled, patrol_route (ordered AP ids), patrol_interval_minutes (default 10), patrol_proximity_radius_m (filled from `PATROL_PROXIMITY_RADIUS_M` when read, not per-floor data), calibration (`{a: {x_pct, y_pct}, b: {x_pct, y_pct}, distance_m, calibrated_at}` or none) |
 | `ZoneRecord` | `…/floors/{f}/zones/{id}` | id, floor_id, name, color (hex with alpha), is_high_risk, risk_level (`high` / `moderate` / `low`, separate from is_high_risk), x_min, x_max, y_min, y_max (metres, axis-aligned), points (the outline, `[{x, y}, …]` in metres, whose bounds the box is; none when the zone is its box), created_by, created_at |
-| `PatrolLogRecord` | `patrol_logs/{log_id}` | log_id, guard_id, checkpoint_id, checkpoint_name, expected_arrival, actual_arrival (none when missed), dwell_time_seconds, min_dwell_required, ble_detected, vigi_detected, compliant, shift_id, cycle_id (one patrol window; empty on simulated and older logs), not_in_window (the window closed before the checkpoint was reached) |
+| `PatrolLogRecord` | `patrol_logs/{log_id}` | log_id, guard_id, checkpoint_id, checkpoint_name, expected_arrival, actual_arrival (none when missed), dwell_time_seconds, min_dwell_required, ble_detected, vigi_detected, compliant, shift_id, cycle_id (one patrol window; empty on simulated and older logs), not_in_window (the window closed before the checkpoint was reached). Added once Ghost Patrol has checked the visit, and absent otherwise: camera_verdict (`seen` / `not_seen` / `unknown`), camera_reason (with `unknown` only), unseen_seconds, human_events_in_window, camera_keys, departed_at |
 | `AuditReportRecord` | `audit_reports/{report_id}` | report_id, shift_id, guard_id, generated_at, patrol_summary, alert_summary, rag_examples_used (feedback ids), report_text, model_used (the provider's configured model), report_type (`patrol` / `safety_event`) |
 | `Beacon` | `beacons/{id}` | id (`<uuid in lower case>:<major>:<minor>`), uuid, major, minor, person_id, person_type, label, created_at, updated_at, building_id (an organisational tag, never used to resolve), tx_power (RSSI at 1 m, default −59) |
 | `SafetySettings` | `settings/safety` | man_down_minutes (default 5), collision_distance_m (default 2.0), updated_at |
@@ -869,6 +882,8 @@ Dataclasses in `backend/models/` (plus `BeaconIdentity` in `config/`); each is s
 | `KalmanService` | Constant-velocity filter `[x, y, vx, vy]` on real elapsed time; rejects a jump of more than 8 m and re-initialises after 3 rejections in a row; `predict_ahead()`, `clamp_state()`, `reset()`. |
 | `SafetyService` | `check_man_down` (stillness: red `man_down` from exact fixes, amber `possible_man_down` from approximate ones, upgraded after `MAN_DOWN_UPGRADE_CONFIRM_S`; one alert per episode, also across a restart), `check_man_down_stale` (signal loss, held while the person's APs are silent; one `positioning_offline` while no placed AP reports), `check_collision` (fresh worker and forklift records on the same floor whose predicted distance is under the configured distance, once per pair per 10 s), the patrol-compliance checks, `verify_multimodal`, `run_all_checks`, `get_tracker_health`. Thresholds come from `settings/safety` (30 s cache). |
 | `PatrolTrackerService` | Turns exact guard positions on patrol-enabled floors into `patrol_logs` (route order, enter and exit hysteresis, time-boxed windows of `patrol_interval_minutes`) and raises patrol violations through `SafetyService`. Called from `run_all_checks()`; its failures are counted for `/health/tracker`, never raised. |
+| `PatrolVisitFeed` (`patrol_visit_feed.py`) | What the tracker publishes: the checkpoint each guard is inside now, with the time exact positions confirm, and each real visit closed. In memory, with its own lock. |
+| `GhostPatrolService` | Checks those visits against the linked cameras' `PEOPLE` events every 5 s: the verdict on the patrol log, and one `ghost_patrol` per guard, checkpoint and cycle at `GHOST_PATROL_UNSEEN_S` unseen. Never takes `pipeline_lock`. |
 | `SafetySettingsService` | Reads and writes `settings/safety` (the `.env` defaults when it's missing); a write clears `SafetyService`'s cache. |
 | `AlertService` | Lists alerts; feedback (RTDB `resolved` plus a Firestore `feedback` doc); acknowledge once; delete. |
 | `BeaconService` | Beacon CRUD; clears the ingest's beacon cache; patches a new label onto an existing `/positions/{person_id}` only; deleting a beacon also deletes that position. |
@@ -881,7 +896,7 @@ Dataclasses in `backend/models/` (plus `BeaconIdentity` in `config/`); each is s
 | `CCTVService` | Camera registry rules (MAC normalised, device MAC and channel unique, checkpoint on the same floor, IPv4, channel, facing and field of view), the time-zone read on create and on an IP change, heartbeat clean-up, go2rtc config refresh, `unlink_ap()`; a 30 s cache of all cameras. |
 | `VigiService` | The `/vigi/alarm` worker: constant-time path-secret check; JSON or multipart body; a registered camera posting from its registered IP → detection buffer and `last_event_at`; an unregistered MAC → heartbeat only. Never takes `pipeline_lock`. |
 | `vigi_alarm_parser` | Legacy and enhanced alarm payloads → `CameraDetection`s, with the camera's time converted using its time zone. |
-| `DetectionBuffer` (`camera_detection_buffer.py`) | The last 15 minutes of detections per `camera_key`, in memory, with `process_started_at`. |
+| `DetectionBuffer` (`camera_detection_buffer.py`) | The last 15 minutes of detections per `camera_key`, in memory, with `process_started_at`; `people_between()` and `complete_since()` for Ghost Patrol. |
 | `CameraHealthService` | TCP liveness to each camera's port 554 (`last_seen`) and the OpenAPI check (`probe`, `probe_ok_at`, `alarm_config`) into `/cctv_heartbeats`; `check_now()` after a registration or edit. |
 | `VigiOpenApiClient` (`vigi_openapi_client.py`) | Read-only camera OpenAPI over HTTPS (port 20443): one shared session per camera, and a lockout guard that allows one login attempt per change to `backend/.env` after a failure. |
 | `CameraDiscoveryService` | ONVIF WS-Discovery on each LAN interface (multicast, TTL 1, no credentials); records found cameras in `/cctv_heartbeats` and prunes unregistered ones unseen for 10 minutes. |
@@ -925,7 +940,7 @@ Repositories own the Firebase calls (`firebase_admin.db` for RTDB, `firestore.cl
 | `ZoneRepository` | Firestore `…/floors/{f}/zones` | save (without a `points` field when the zone is its box), get_all (smallest first, §3.5; skips malformed docs), update (returns the updated zone), delete |
 | `BuildingRepository` | Firestore `buildings` | create, get_all (newest first), get_by_id, update, delete |
 | `FloorRepository` | Firestore `buildings/{b}/floors` | save, get_all (by floor_number), get_by_id, get_active(building_id), get_any_active (one active floor across all buildings; used by the simulators and as the `/telemetry` path's fallback), get_all_active and get_every_floor (collection group), update_scale (the scale, the calibration and the rescaled zone bounds and corners in one batch), set_active (this floor only), deactivate, update, delete, update_patrol_config, update_patrol_route |
-| `PatrolLogRepository` | Firestore `patrol_logs` | save, get, get_by_shift, get_by_guard, get_by_shift_and_guard, get_reportable_shifts |
+| `PatrolLogRepository` | Firestore `patrol_logs` | save, update_fields (the camera's verdict; the other fields stay), get, get_by_shift, get_by_guard, get_by_shift_and_guard, get_reportable_shifts |
 | `AuditReportRepository` | Firestore `audit_reports` | save, get, get_all, get_by_shift; only save has a caller |
 | `UserRepository` | Firestore `users` | create (the first user becomes owner and approved), get_by_uid, get_all, get_pending, update_role, update_status, update_person_id, update_email_verified, delete, ensure_owner_exists |
 | `BeaconRepository` | Firestore `beacons` | get_all, get_by_id, exists, save, update_fields, delete, seed_from_legacy |
@@ -951,7 +966,7 @@ A few Firebase calls sit outside the repositories: the heartbeat writes in `/tel
 | `/dashboard` | Approved | Stats row, live floor map, device status and active alerts (§3.9) |
 | `/dashboard/alerts` | Approved | Search, Active/Resolved tabs, type filters and feedback; Remove on resolved alerts (admin) (§3.9) |
 | `/dashboard/reports` | Approved; generating is admin-only | AI audit reports in two tabs, Patrol Reports and Safety Events: a shift or person-and-date selector with Generate, the report list, and the report in `SimpleMarkdown` with Copy (§3.8) |
-| `/dashboard/patrol-reports` | Approved | One guard's patrol cycle on one floor: the checkpoint sequence on the floor plan (route arrows, arrival times, dwell-sized markers) and a checkpoint table (Compliant, Short dwell, Missed, No record, Not in window); Print / Save as PDF (§3.3) |
+| `/dashboard/patrol-reports` | Approved | One guard's patrol cycle on one floor: the checkpoint sequence on the floor plan (route arrows, arrival times, dwell-sized markers) and a checkpoint table (Compliant, Short dwell, Missed, No record, Not in window) with a Camera column (Seen, Not seen with the unseen seconds, Not checked; a dash for logs never checked); Print / Save as PDF (§3.3) |
 | `/dashboard/floor-plans` | Approved; editing is admin-only | Buildings and their floors. Admins create, rename and delete buildings; Add Floor takes PNG, JPEG or WebP up to 10 MB, or a PDF whose pages each become a floor; each floor's menu has Set as Active / Deactivate, Rename, Calibrate, Manage Zones, Manage Devices, Manage Patrol and Delete (§3.5/§3.13; cameras §3.12) |
 | `/dashboard/beacons` | Admins (Sidebar link) | Beacon registry and Unknown Beacons (§3.11) |
 | `/dashboard/users` | Admins (Sidebar link) | Approve, promote or demote (owner only), remove (§3.10) |
@@ -1047,7 +1062,7 @@ A few Firebase calls sit outside the repositories: the heartbeat writes in `/tel
 | `simulationService` | — | `/simulation/start`, `stop`, `status` (only `SimulationControls` uses it) |
 | `patrolLogService` | `patrol_logs`, unbounded | — (no callers) |
 
-Utilities: `authCheck` (the account-read deadline and its messages), `passwordUtils` (the register page's strength levels), `macUtils` (MAC checks), `pdfRasterise` (a PDF's pages to images, with `pdfjs-dist`), `zoneShape` (a zone's outline, where its name goes and the order zones are drawn in), and `cameraFacing`, `wallGuides` and `patrolLogOrder` for the camera, Floor Plans and patrol views.
+Utilities: `authCheck` (the account-read deadline and its messages), `passwordUtils` (the register page's strength levels), `macUtils` (MAC checks), `pdfRasterise` (a PDF's pages to images, with `pdfjs-dist`), `zoneShape` (a zone's outline, where its name goes and the order zones are drawn in), and `cameraFacing`, `wallGuides`, `patrolLogOrder` and `cameraVerdict` for the camera, Floor Plans and patrol views.
 
 ---
 
@@ -1120,7 +1135,8 @@ SafetyService.run_all_checks(position)          [§3.2, §3.3]
   ├─ patrol_tracker_service.check_patrol_progress(): exact guard positions on a floor
   │    with patrol enabled → Firestore patrol_logs (each visit's compliant flag via
   │    is_patrol_violation()); patrol_violation at each window's close
-  │    (check_patrol_window_compliance(), check_patrol_window_no_patrol())
+  │    (check_patrol_window_compliance(), check_patrol_window_no_patrol());
+  │    visits published to patrol_visit_feed
   └─ check_collision(every /positions record): a worker and a forklift, both younger
        than COLLISION_MAX_AGE_S and on the same floor, whose predicted points are closer
        than collision_distance_m (Firestore settings/safety) → collision
@@ -1128,6 +1144,8 @@ SafetyService.run_all_checks(position)          [§3.2, §3.3]
   every alert → RTDB /alerts/{alert_id}
 
 [Background, every 60 s: main.py lifespan → SafetyService.check_man_down_stale()]
+[Background, every 5 s: main.py lifespan → GhostPatrolService.evaluate_once(): the published visits
+ against the linked cameras' PEOPLE events → camera_verdict on the patrol log; ghost_patrol (§3.3)]
   a non-forklift record, not on an inactive floor, unrefreshed for MAN_DOWN_STALE_SECONDS
   (records older than MAN_DOWN_STALE_MAX_AGE_S are ignored) → man_down, cause
   signal_loss; held while none of the APs that heard it is alive; when no placed AP is
@@ -1209,7 +1227,7 @@ The backend reaches Firebase through the Admin SDK app set up in `create_app()` 
 | `…/floors/{f}/cctvs/{c}` | `CCTV` | `CCTVRepository`, `CCTVService` | Live (`subscribeToCCTVs`) |
 | `…/floors/{f}/zones/{z}` | `ZoneRecord` | `ZoneRepository`; `FloorRepository.update_scale()` rescales the bounds and corners in the same batch as the scale | Through `GET …/zones` |
 | `beacons/{uuid:major:minor}` | `Beacon` | `BeaconRepository` | Through `GET /beacons` |
-| `patrol_logs/{log_id}` | `PatrolLogRecord` | `PatrolTrackerService` and the simulators | Live: the latest N by `expected_arrival`, and one guard's history |
+| `patrol_logs/{log_id}` | `PatrolLogRecord` | `PatrolTrackerService` and the simulators | Live: the latest N by `expected_arrival`, and one guard's history. `GhostPatrolService` adds the camera's verdict to a stored log |
 | `audit_reports/{report_id}` | `AuditReportRecord` | `LLMService` | Live, newest first (Reports page) |
 | `feedback/{feedback_id}` | `FeedbackRecord` | `AlertService.submit_feedback()` | No (read by `RagService`) |
 | `accuracy_metrics/{metrics_id}` | `AccuracyMetricsRecord` | Nothing yet | No |
@@ -1279,8 +1297,8 @@ Any number of floors can be active, but an AP's MAC on only one of them: an acti
 ### Two Report Types — Unified Renderer
 `report_type` is `"patrol"` or `"safety_event"`, and a document without it counts as patrol. Both share the `SimpleMarkdown` renderer and one detail panel. The per-cycle Patrol Reports page is separate, not an AI report (§3.3, §3.8).
 
-### Multi-Modal Ghost Patrol Detection (design intent — not yet reachable in production, see §9b)
-`verify_multimodal()` raises `ghost_patrol` **only** when the tag is at a checkpoint and no camera confirms a person. Cameras now push `PEOPLE` events (kept 15 minutes) and can be linked to a checkpoint AP (§3.12), but nothing joins them to visits: the tracker writes `vigi_detected=False`, and only the events simulation calls `verify_multimodal()`, still with no per-cycle limit (§4.8).
+### Multi-Modal Ghost Patrol Detection
+`verify_multimodal()` raises `ghost_patrol` **only** when the tag is at a checkpoint and no camera confirms a person. `GhostPatrolService` decides that for real visits (§3.3) and is where the limit of one alert per guard, checkpoint and cycle lives; `verify_multimodal()` itself has none, and the events simulation still calls it directly. A camera that can't be trusted gives `unknown`, never an alert: a dead camera must not accuse a guard.
 
 ### AP Delete Cascade
 `floor_service.delete_ap()`: (1) a `patrol_route`-only update; (2) covering cameras unlinked; (3) the AP document deleted; (4) separate clean-ups: running patrol and events simulations, the heartbeat (unless another placement of the MAC remains) and the ingest's AP cache. A clean-up failure doesn't fail the delete, and an AP already gone counts as deleted (§3.5).
@@ -1321,9 +1339,9 @@ Built as planned in `24f81f8` (4 Sep): the lifespan's `_man_down_stale_loop()` r
 ### LLM providers: only Gemini is actually implemented
 Still true (§5.5). `LLM_PROVIDER=openai|claude|ollama` selects a stub whose `generate()` raises `NotImplementedError`, so report generation fails outright (500, nothing saved) rather than falling back, and `settings.py` doesn't read `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `OLLAMA_HOST`.
 
-### Ghost patrol and patrol compliance only fire from the simulation — **patrol compliance RESOLVED; ghost patrol still open**
+### Ghost patrol and patrol compliance only fire from the simulation — **RESOLVED**
 - **`patrol_violation`** now fires from real positions: the patrol tracker raises `missed_checkpoint`, `short_dwell` and `no_patrol` as each window closes (§3.3).
-- **`ghost_patrol`** still comes only from the events simulation, the one caller of `verify_multimodal()`. `POST /vigi/detection` is gone; cameras push `PEOPLE` and `MOTION` alarms, kept 15 minutes in memory, and can be linked to a checkpoint (§3.12), but no check reads those events, and the tracker logs `vigi_detected=False` placeholders. Matching visits to camera events is Ghost Patrol (§4.8).
+- **`ghost_patrol`** now fires from real visits: `GhostPatrolService` checks them against the linked cameras' `PEOPLE` events (§3.3). `POST /vigi/detection` is gone; cameras push their alarms (§3.12).
 
 ### Simulation control routes have no authentication — **RESOLVED**
 The routes require sign-in: `POST /simulation/start` and `POST /simulation/stop` are for admins (and the owner), and `GET /simulation/status` for any approved user (§3.4, §5.2). This has been so since `24f81f8` (4 Sep); the earlier text here was out of date.
@@ -1443,6 +1461,9 @@ Right after every backend reload comes a 1–2 s burst of 3–15 "RuntimeError: 
 | `PATROL_PROXIMITY_EXIT_MARGIN_M` | `0.5` | Extra distance (m) before a checkpoint counts as left |
 | `PATROL_NO_PATROL_DWELL_RATIO` | `0.5` | On a route of two or more checkpoints, a guard who reached only one in a window and stayed there for at least this share of it is flagged `no_patrol` |
 | `MIN_DWELL_SECONDS` | `30` | Minimum dwell (s) for a compliant checkpoint visit (patrol tracker and simulators) |
+| `GHOST_PATROL_ENABLED` | `true` | Check visits against the checkpoints' cameras (§3.3); `false`: nothing is checked and logs get no new fields |
+| `GHOST_PATROL_PAD_S` | `10` | A person counts as in view for this long (s) before and after each `PEOPLE` event |
+| `GHOST_PATROL_UNSEEN_S` | `30` | Time (s) at one checkpoint in one cycle with no person in view before `ghost_patrol` is raised |
 
 **Camera (VIGI):**
 

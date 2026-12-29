@@ -31,7 +31,7 @@ SKYE is an indoor safety monitoring system for industrial sites such as warehous
 | Man-down | **Stillness:** a person hasn't moved more than `MAN_DOWN_MOVEMENT_EPSILON_M` for the configured number of minutes. **Signal loss:** no position update for `MAN_DOWN_STALE_SECONDS`. When only one or two APs can hear a still person, the alert is an amber "possible man-down" instead, which turns red once three APs confirm the stillness. A signal-loss alert waits while none of the APs that last heard the person is reporting; if no AP is reporting at all, one amber "positioning offline" alert is raised instead. | Working |
 | Collision | A worker's and a forklift's Kalman-predicted positions, `COLLISION_ALERT_SECONDS` ahead, come within the collision distance. | Working |
 | Patrols | Guards' visits to the checkpoints (APs) on a floor's patrol route: dwell times, patrol logs, and violation alerts for each patrol window. | Built. Runs only on floors with patrol enabled and a route set. |
-| Ghost Patrol | Flags a checkpoint visit that the beacon recorded but the camera didn't confirm. | Designed and simulated. Checking real visits against the camera is still to come (Prompt 133). |
+| Ghost Patrol | Raises an alert when a guard's beacon is at a checkpoint for 30 s in one patrol cycle while the camera linked to it sees no person. Patrol Reports show what the camera saw for each visit. | Built. Needs a camera linked to a checkpoint on the route, with its human detection on. |
 | VIGI camera | Alarm events (`PEOPLE`, `MOTION`), health checks, discovery on the local network, and live video on the dashboard (admins only). | Working with a VIGI InSight S445 |
 | AI reports | Gemini writes audit reports for patrol shifts and for safety events, using earlier alert feedback as context. It can also suggest zones from a floor-plan image. | Gemini only; the Claude, OpenAI and Ollama providers are stubs. Patrol-shift reports currently cover simulated shifts only. |
 | Simulators | Three scripted scenarios that drive the real pipeline without hardware. | Working (see [Simulators](#simulators)) |
@@ -548,6 +548,9 @@ All of them live in `backend/.env` and are read in `backend/config/settings.py`;
 | `PATROL_PROXIMITY_EXIT_MARGIN_M` | `0.5` | Extra distance (m) before a guard counts as having left a checkpoint |
 | `PATROL_NO_PATROL_DWELL_RATIO` | `0.5` | A guard who reached only one checkpoint in a window, and stayed there for at least this share of the window, is flagged as not patrolling |
 | `MIN_DWELL_SECONDS` | `30` | Minimum time (s) at a checkpoint for a compliant visit |
+| `GHOST_PATROL_ENABLED` | `true` | Check checkpoint visits against the camera linked to the checkpoint |
+| `GHOST_PATROL_PAD_S` | `10` | A person counts as in view for this long (s) before and after each of the camera's people events |
+| `GHOST_PATROL_UNSEEN_S` | `30` | Time (s) at one checkpoint in one patrol cycle with no person in view before the ghost-patrol alert |
 
 **Camera:**
 
@@ -651,7 +654,7 @@ After changing `.env.local`, restart `npm run dev` so every value is picked up; 
 | [`SYSTEM_OVERVIEW.md`](SYSTEM_OVERVIEW.md) | Architecture, data flow and design decisions. Parts of it are out of date; check against the code. |
 | [`HANDOFF.md`](HANDOFF.md) | Current development state, open threads and working rules |
 | [`docs/field-capture-protocol.md`](docs/field-capture-protocol.md) | How to run a measurement session with the real APs |
-| [`docs/vigi-integration-design.md`](docs/vigi-integration-design.md) | Camera integration design. §1–§6 are built; §7 (Ghost Patrol) is next; §8 (live view) was built differently, see the camera section above. |
+| [`docs/vigi-integration-design.md`](docs/vigi-integration-design.md) | Camera integration design. §1–§6 are built; §7 (Ghost Patrol) is built with the changes listed at its start; §8 (live view) was built differently, see the camera section above. |
 | [`docs/go2rtc-sei-issue.md`](docs/go2rtc-sei-issue.md) | Why ffmpeg sits in front of go2rtc |
 | [`tools/harness/README.md`](tools/harness/README.md) | The test harness |
 

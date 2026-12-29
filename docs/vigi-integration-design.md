@@ -128,6 +128,13 @@ CameraDetection: camera_key, source_type, device_mac, channel,
 
 ## 7. Ghost Patrol evaluation
 
+*Built with Prompt 133 (`backend/services/ghost_patrol_service.py`, `backend/services/patrol_visit_feed.py`); `SYSTEM_OVERVIEW.md` §3.3 describes it as it is. The plan below is kept as written. What differs:*
+- *Time decides, not whole visits. The time a beacon is at a checkpoint more than 10 s from any `PEOPLE` event is added up over one guard, checkpoint and cycle, and 30 s raises the alert. One event at the start of a visit no longer covers the rest of it, and several short visits add up.*
+- *Open visits are checked too, so a beacon left behind raises the alert while it lies there, not when it leaves.*
+- *The tracker publishes the checkpoint a guard is inside as well as each closed visit. Only time confirmed by exact positions counts.*
+- *A camera is trusted by the dashboard's own rules (online within 10 s, an alarm accepted within 24 h) and `alarm_config` not `mismatch`, for the whole time judged, instead of a probe before and after the window.*
+- *The patrol log also gets `unseen_seconds`, `departed_at` and, with `unknown`, `camera_reason`.*
+
 - **Feed:**
   - One guarded line at the end of `_close_visit` (`patrol_tracker_service.py:362-413`) appends the closed `PatrolLogRecord` to a **bounded** `deque(maxlen=500)` inside `try/except: pass`. The tracker stays camera-unaware, never calls `verify_multimodal`, and still can't raise; tracker exceptions are already swallowed at `safety_service.py:477-499`.
   - The `_close_visit` call sites all already run under `pipeline_lock`, so the append adds no locking.
