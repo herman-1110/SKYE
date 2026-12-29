@@ -194,7 +194,8 @@ def _load() -> Settings:
         GHOST_PATROL_ENABLED=os.environ.get("GHOST_PATROL_ENABLED", "true").lower() == "true",
         # A person counts as in view for this long before and after each of the
         # camera's PEOPLE events, so gaps between events up to twice this are bridged.
-        GHOST_PATROL_PAD_S=float(os.environ.get("GHOST_PATROL_PAD_S", "10")),
+        # On 29 Dec the camera sent none for 42 s while a person stood still.
+        GHOST_PATROL_PAD_S=float(os.environ.get("GHOST_PATROL_PAD_S", "30")),
         # How long the beacon must be at one checkpoint in one patrol cycle with
         # no person in view before the alert. On the 28 Dec recording a guard
         # who was elsewhere was put at a checkpoint for up to 23 s a cycle.

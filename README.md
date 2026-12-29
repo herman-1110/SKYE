@@ -549,7 +549,7 @@ All of them live in `backend/.env` and are read in `backend/config/settings.py`;
 | `PATROL_NO_PATROL_DWELL_RATIO` | `0.5` | A guard who reached only one checkpoint in a window, and stayed there for at least this share of the window, is flagged as not patrolling |
 | `MIN_DWELL_SECONDS` | `30` | Minimum time (s) at a checkpoint for a compliant visit |
 | `GHOST_PATROL_ENABLED` | `true` | Check checkpoint visits against the camera linked to the checkpoint |
-| `GHOST_PATROL_PAD_S` | `10` | A person counts as in view for this long (s) before and after each of the camera's people events |
+| `GHOST_PATROL_PAD_S` | `30` | A person counts as in view for this long (s) before and after each of the camera's people events |
 | `GHOST_PATROL_UNSEEN_S` | `30` | Time (s) at one checkpoint in one patrol cycle with no person in view before the ghost-patrol alert |
 
 **Camera:**

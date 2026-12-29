@@ -251,12 +251,12 @@ exact guard position (POST /telemetry/omada or POST /telemetry)
 
 A loop beside the tracker, every 5 s, never under `pipeline_lock`. It reads the published visits, open ones included, and the `PEOPLE` events in the detection buffer (§3.12).
 
-- **Unseen time:** the beacon is at the checkpoint and no linked camera sent a `PEOPLE` event within `GHOST_PATROL_PAD_S` (default 10 s) before or after. `MOTION` alone doesn't count as a person. Only time between exact positions at most `POSITION_EXACT_HOLD_SECONDS` + 5 s apart counts, so a beacon that goes silent doesn't add any. A second is judged 15 s later: the pad, and 5 s for a slow push.
-- **Alert:** one guard's unseen time at one checkpoint over one cycle, all its visits together, reaches `GHOST_PATROL_UNSEEN_S` (default 30 s): one `ghost_patrol` through `verify_multimodal()`, at most one per guard, checkpoint and cycle. With nobody in view that is 45 to 50 s after the beacon arrives; when a person was in view and walks off, 55 to 60 s after the camera's last `PEOPLE` event.
+- **Unseen time:** the beacon is at the checkpoint and no linked camera sent a `PEOPLE` event within `GHOST_PATROL_PAD_S` (default 30 s) before or after: the camera can go quiet for 40 s or more while a person stands still. `MOTION` alone doesn't count as a person. Only time between exact positions at most `POSITION_EXACT_HOLD_SECONDS` + 5 s apart counts, so a beacon that goes silent doesn't add any. A second is judged 35 s later: the pad, and 5 s for a slow push.
+- **Alert:** one guard's unseen time at one checkpoint over one cycle, all its visits together, reaches `GHOST_PATROL_UNSEEN_S` (default 30 s): one `ghost_patrol` through `verify_multimodal()`, at most one per guard, checkpoint and cycle. With nobody in view that is 65 to 70 s after the beacon arrives; when a person was in view and walks off, 95 to 100 s after the camera's last `PEOPLE` event. It takes longer when the beacon's position drifts out of the checkpoint in between, or when a new cycle starts.
 - **Which cameras count:** those whose checkpoint is this AP (`checkpoint_ap_id`). A person on any of them is enough. Time counts as unseen only while every one of them is online (the dashboard's 10 s rule), had an alarm accepted in the last 24 h, doesn't have its human detection off (`alarm_config` `mismatch`), and has been watched by this process without a break. Anything else is unknown, and unknown never alerts.
 - **On the patrol log,** once a visit has closed: `camera_verdict` (`seen`, `not_seen`, or `unknown` with a `camera_reason`), `unseen_seconds`, `human_events_in_window`, `camera_keys` and `departed_at`; `vigi_detected` becomes true only for `seen`. A visit is `not_seen` when its own unseen time reaches the limit or the camera saw nobody at all, so a short visit can be `not_seen` without an alert. Skipped checkpoints and simulators' logs are never checked and have none of these fields.
 - **Restart:** the check's memory is lost. A visit from before the restart, or one that starts within a minute of it, is unknown, and an alert already in `/alerts` for that cycle isn't raised again.
-- **Limits:** the camera sees a person, not which one, so anyone in its detection area pauses the unseen time. The position can put a guard at a checkpoint from up to about 4 m away, so the detection area should be as wide as the view allows, up to about 4 m around the AP. State is per process, as with the tracker.
+- **Limits:** the camera sees a person, not which one, so anyone in its detection area pauses the unseen time. The position can put a guard at a checkpoint from up to about 4 m away, so the detection area should be as wide as the view allows, up to about 4 m around the AP. A person who bends down or sits may not be recognised by the camera. State is per process, as with the tracker.
 
 **Viewing patrols**
 - **Patrol Reports page** (`/dashboard/patrol-reports`, any approved user): a per-guard, per-cycle checkpoint report built in the browser, with no LLM. On screens 1024 px and wider its floor plan is drawn as wide as the dashboard's (8 of 12 columns of a grid at most 1600 px wide; `globals.css`, "Patrol report map size"); in print it takes the page's full width. It is not the AI Reports page's "Patrol Reports" tab (§3.8).
@@ -616,7 +616,7 @@ Not built. A read-only, mobile-optimised view for supervisors on the floor: live
 It works only where all of this is set up:
 - patrol enabled with a route on the floor (§3.3);
 - a camera whose checkpoint is an AP on that route (§3.12);
-- the camera's human detection on, sending to its Alarm Server, with the detection area drawn as wide as the view allows, up to about 4 m around the AP, in the camera's own page.
+- the camera's human detection on, sending to its Alarm Server, with the detection area drawn as wide as the view allows, up to about 4 m around the AP, in the camera's own page. After the camera has been moved or has lost power, check in the dashboard's camera panel that `People` events still arrive for someone standing at the checkpoint.
 
 ### 4.9 Planned Work After Ghost Patrol
 After Ghost Patrol, the plan continues in this order:
@@ -1462,7 +1462,7 @@ Right after every backend reload comes a 1–2 s burst of 3–15 "RuntimeError: 
 | `PATROL_NO_PATROL_DWELL_RATIO` | `0.5` | On a route of two or more checkpoints, a guard who reached only one in a window and stayed there for at least this share of it is flagged `no_patrol` |
 | `MIN_DWELL_SECONDS` | `30` | Minimum dwell (s) for a compliant checkpoint visit (patrol tracker and simulators) |
 | `GHOST_PATROL_ENABLED` | `true` | Check visits against the checkpoints' cameras (§3.3); `false`: nothing is checked and logs get no new fields |
-| `GHOST_PATROL_PAD_S` | `10` | A person counts as in view for this long (s) before and after each `PEOPLE` event |
+| `GHOST_PATROL_PAD_S` | `30` | A person counts as in view for this long (s) before and after each `PEOPLE` event |
 | `GHOST_PATROL_UNSEEN_S` | `30` | Time (s) at one checkpoint in one cycle with no person in view before `ghost_patrol` is raised |
 
 **Camera (VIGI):**

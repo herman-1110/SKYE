@@ -4,12 +4,12 @@ checkpoint, but the camera linked to it sees no person.
 On a fake clock. Positions go through the real safety_service.run_all_checks()
 every 2 s, camera alarms through the real vigi_service.handle_alarm(), and
 ghost_patrol_service.evaluate_once() runs every 5 s, as its loop does. The
-defaults: 10 s either side of a PEOPLE event, an alert at 30 s unseen, 5 s for
+defaults: 30 s either side of a PEOPLE event, an alert at 30 s unseen, 5 s for
 late pushes. The seeded floor (T128 Level), checkpoint 1 at AP1, checkpoint 2
 at AP3, one camera linked to AP1.
 
    1  40 s with a person in view: "seen", no alert
-   2  60 s with no events: one alert 45 to 50 s after arriving, in the shape the
+   2  60 s with no events: one alert 65 to 72 s after arriving, in the shape the
       events simulation's alert has, and "not_seen" on the log
    3  planted: a person for the first 5 s, then nobody: one alert while the
       visit is still open, then "not_seen"
@@ -37,6 +37,8 @@ at AP3, one camera linked to AP1.
       make the visit "seen"
   16  /alerts or the log can't be written at first: one alert, and the verdict
       is written later
+  18  the default lets a person stand still through 55 s without an event: "seen",
+      0 s unseen, no alert; with 10 s it would be 35 s and an alert
   17  the check runs while another thread holds the pipeline lock; the app starts
       its loop, unless it's switched off
    0  the fakes: nothing unimplemented, no tripwire
@@ -227,7 +229,7 @@ def main() -> int:
     # 1
     fresh()
     stay(40, HERE, every3)
-    stay(30, AWAY)
+    stay(50, AWAY)
     x = logs()
     one = x[0] if x else {}
     check(1, "40 s with a person in view: seen, no alert", one.get("camera_verdict") == "seen" and one.get("vigi_detected") is True
@@ -241,7 +243,7 @@ def main() -> int:
     stay(60, HERE)
     stay(60, AWAY)
     g, x = ghosts(), logs()
-    check(2, "60 s with no events: one alert, 45 to 52 s after arriving", len(g) == 1 and 45 <= after(g[0], t0) <= 52, f"{len(g)} alert(s) at {[after(a, t0) for a in g]} s")
+    check(2, "60 s with no events: one alert, 65 to 72 s after arriving", len(g) == 1 and 65 <= after(g[0], t0) <= 72, f"{len(g)} alert(s) at {[after(a, t0) for a in g]} s")
     check(2, "the alert names the guard and the checkpoint, with no cause", len(g) == 1 and g[0]["person_id"] == guard and g[0]["zone"] == AP1["doc_name"] and g[0].get("cause") is None and g[0]["resolved"] is False)
     check(2, "the log says not_seen", len(x) == 1 and x[0].get("camera_verdict") == "not_seen" and x[0]["vigi_detected"] is False and 55 <= x[0].get("unseen_seconds", 0) <= 60, f"{x[0].get('camera_verdict') if x else None}, {x[0].get('unseen_seconds') if x else None} s")
 
@@ -249,20 +251,20 @@ def main() -> int:
     fresh()
     t0 = clock["t"]
     stay(5, HERE, lambda n: True)
-    stay(65, HERE)
+    stay(105, HERE)
     g, still_open = ghosts(), not logs()
-    stay(30, AWAY)
+    stay(50, AWAY)
     x = logs()
-    check(3, "planted, a person for 5 s: one alert while the visit is still open", len(g) == 1 and still_open and 58 <= after(g[0], t0) <= 67, f"at {[after(a, t0) for a in g]} s, open: {still_open}")
+    check(3, "planted, a person for 5 s: one alert while the visit is still open", len(g) == 1 and still_open and 98 <= after(g[0], t0) <= 107, f"at {[after(a, t0) for a in g]} s, open: {still_open}")
     check(3, "and no second one; the log says not_seen, with the events", len(ghosts()) == 1 and len(x) == 1 and x[0].get("camera_verdict") == "not_seen" and x[0].get("human_events_in_window") == 5, f"{x[0].get('human_events_in_window') if x else None} events")
 
     # 4
     fresh()
     t0 = clock["t"]
     stay(60, HERE, every3, event="MOTION")
-    stay(30, AWAY)
+    stay(50, AWAY)
     g, x = ghosts(), logs()
-    check(4, "MOTION only: as with no events", len(g) == 1 and 45 <= after(g[0], t0) <= 52 and x[0].get("camera_verdict") == "not_seen" and x[0].get("human_events_in_window") == 0)
+    check(4, "MOTION only: as with no events", len(g) == 1 and 65 <= after(g[0], t0) <= 72 and x[0].get("camera_verdict") == "not_seen" and x[0].get("human_events_in_window") == 0)
 
     # 5, 6
     def visits(n, seconds):
@@ -270,6 +272,7 @@ def main() -> int:
         for _ in range(n):
             stay(seconds + 2, HERE)      # seconds + 2: the first position inside comes 2 s in
             stay(28, AWAY)
+        stay(20, AWAY)
         return ghosts(), logs()
     g, x = visits(3, 12)
     check(5, "three visits of 12 s in one cycle: one alert, once the third is added", len(g) == 1 and len(x) == 3 and len({y["cycle_id"] for y in x}) == 1
@@ -295,7 +298,7 @@ def main() -> int:
             during[1]()
             seconds -= during[0]
         stay(seconds, HERE)
-        stay(40, AWAY)
+        stay(50, AWAY)
         v = [(y.get("camera_verdict"), y.get("camera_reason")) for y in logs()]
         check(8, f"{name}: unknown, no alert", v == [("unknown", reason)] and not ghosts(), f"{v}, {len(ghosts())} alert(s)")
 
@@ -315,20 +318,20 @@ def main() -> int:
     unknown("the camera drops out after 20 s", "camera_offline", lambda: None, 90, (20, online.clear))
     fresh()
     beat(CAM, last_event_at=int(clock["t"]) - 24 * 3600 + 300, alarm_config="unknown")
-    stay(60, HERE)
+    stay(75, HERE)
     check(8, "an alarm 23 h 55 min old and alarm_config unknown are still trusted", len(ghosts()) == 1)
 
     # 9
     fresh(cams=(CAM, CAM2))
     stay(60, HERE, every3, cam=CAM2)
-    stay(30, AWAY)
+    stay(50, AWAY)
     x = logs()
     check(9, "two cameras, a person on one only: seen", len(x) == 1 and x[0].get("camera_verdict") == "seen" and len(x[0].get("camera_keys", [])) == 2 and not ghosts())
     fresh(cams=(CAM, CAM2))
     online[CAM2["mac"]] = False
     stay(20, AWAY)
     stay(60, HERE)
-    stay(30, AWAY)
+    stay(50, AWAY)
     x = logs()
     check(9, "nobody on one and the other offline: unknown", len(x) == 1 and x[0].get("camera_reason") == "camera_offline" and not ghosts())
 
@@ -388,18 +391,17 @@ def main() -> int:
     skip = [y for y in all_.values() if y["checkpoint_id"] == AP1["mac"] and y["actual_arrival"] is None]
     check(12, "a skipped checkpoint and a simulator's log: left as they are", len(skip) == 1 and set(skip[0]) == OLD_FIELDS and set(all_["sim-log"]) == OLD_FIELDS and not ghosts(), f"{len(skip)} skip(s), {len(all_)} logs")
 
-    # 13: events at 5, 24 and 43 s, each handed over 4 s later: 20 s covered by each, so no gap
+    # 13: events at 19 and 78 s, each handed over 4 s later: 60 s covered by each, so no gap
     def late(wait, gap):
         fresh()
         if gp:
             gp.LATE_S, gp.MAX_GAP_S = wait, gap
         t0 = clock["t"]
-        for n in range(1, 47):
-            if n in (9, 28, 47):
+        for n in range(1, 101):
+            if n in (23, 82):
                 alarm(CAM, received=t0 + n - 4)
             tick(HERE)
-        alarm(CAM, received=t0 + 43)
-        stay(40, AWAY)
+        stay(50, AWAY)
         if gp:
             gp.LATE_S, gp.MAX_GAP_S = 5.0, 15.0
         return (logs() or [{}])[0].get("unseen_seconds")
@@ -408,15 +410,15 @@ def main() -> int:
 
     # 14
     fresh()
-    stay(35, HERE)             # 33 s here: 20 of them judged by now
+    stay(60, HERE)             # 58 s here: 23 of them judged by now
     restart()
     stay(80, AWAY)
     stay(22, HERE)
-    stay(30, AWAY)
+    stay(50, AWAY)
     x = logs()
     check(14, "a restart mid-cycle: the time before it doesn't count", not ghosts() and [y.get("camera_verdict") for y in x] == ["not_seen"], f"{len(ghosts())} alert(s), {[y.get('unseen_seconds') for y in x]} s")
     fresh(interval=2)
-    stay(60, HERE)
+    stay(75, HERE)
     first = len(ghosts())
     restart()
     t0 = clock["t"]
@@ -424,14 +426,14 @@ def main() -> int:
     stay(6, AWAY)
     stay(100, HERE)
     second = len(ghosts())
-    stay(140, HERE)
+    stay(150, HERE)
     g = ghosts()
     check(14, "raised before the restart: not again in that cycle, though the beacon left and came back", first == 1 and second == 1, f"{first} before, {second - first} after")
     check(14, "the next cycle raises its own", len(g) == 2 and after(g[-1], t0) >= 240, f"at {[after(a, t0) for a in g]} s from the restart")
     fresh(interval=2)
     restart()
     stay(80, AWAY)
-    stay(60, HERE)
+    stay(75, HERE)
     check(14, "nothing raised before the restart: a visit that starts well after it can alert", len(ghosts()) == 1)
 
     # 15
@@ -439,7 +441,7 @@ def main() -> int:
     stay(20, HERE)
     stay(300, None, lambda n: 100 <= n <= 110)
     quiet = len(ghosts())
-    stay(40, AWAY)
+    stay(50, AWAY)
     x = logs()
     check(15, "a beacon gone silent at the checkpoint: the silence isn't counted", quiet == 0 and not ghosts() and len(x) == 1 and x[0]["dwell_time_seconds"] > 300 and 15 <= x[0].get("unseen_seconds", 0) <= 20, f"dwell {x[0]['dwell_time_seconds'] if x else None} s, unseen {x[0].get('unseen_seconds') if x else None} s")
 
@@ -471,10 +473,27 @@ def main() -> int:
         calls.update(save=0, update=0)
         alert_repository.save, patrol_log_repository.update_fields = fake, update_fails_twice
         stay(70, HERE)
-        stay(50, AWAY)
+        stay(60, AWAY)
         alert_repository.save, patrol_log_repository.update_fields = real_save, real_update
         x = logs()
         check(16, f"the alert's save {name}: one alert, and the verdict is written at the third try", len(ghosts()) == 1 and x and x[0].get("camera_verdict") == "not_seen", f"{len(ghosts())} alert(s), {calls}")
+
+    # 18
+    def still(pad):
+        """A person recognised on arriving and 55 s later, and at the end."""
+        if gp and pad:
+            setting("GHOST_PATROL_PAD_S", pad)
+        fresh()
+        stay(66, HERE, lambda n: n in (3, 58, 64))
+        stay(60, AWAY)
+        if gp:
+            setting("GHOST_PATROL_PAD_S", default_pad)
+        y = (logs() or [{}])[0]
+        return y.get("camera_verdict"), y.get("unseen_seconds"), len(ghosts())
+    default_pad = getattr(settings, "GHOST_PATROL_PAD_S", None)
+    check(18, "the default is 30 s: 55 s without an event while a person stands still is seen, no alert", default_pad == 30 and still(None) == ("seen", 0, 0), f"{default_pad} s: {still(None)}")
+    a = still(10.0)
+    check(18, "with 10 s it would be 35 s unseen and an alert", a == ("not_seen", 35, 1), f"{a}")
 
     time.time = real_time
 
