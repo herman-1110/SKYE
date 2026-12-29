@@ -1,26 +1,28 @@
-# SKYE Sentinel-AI — Handoff (v15, Prompt 149 done after its live check; updated 2026-12-29)
+# SKYE Sentinel-AI — Handoff (v16, Prompt 133 done after its live check; updated 2026-12-29)
 
 Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTDB/Storage) backend, Next.js/TypeScript frontend. Indoor BLE positioning → safety alerting (man-down, collision, patrol compliance) → real-time patrol tracking and reporting. Plus a VIGI camera integration: alarm events, health, discovery and live video. **Where it stands:**
-- **Prompt 149 (zones keep the shape drawn) is done.** Herman accepted its live check on 29 Dec. It's two commits on `fix/149-zone-shapes`, on top of `main`'s `fde2ec5`: a zone keeps the corners drawn (Open #33), and where zones overlap the smallest wins. See "Prompt 149".
+- **Prompt 133 (Ghost Patrol) is done.** Herman accepted its live check on 29 Dec. It raises an alert when a guard's beacon is at a checkpoint but the camera linked to it sees no person. Seven commits and this file on `fix/133-ghost-patrol`, on top of `main`'s `d4db3d7`. The live check had one false alert, traced to the camera's detection area. See "Prompt 133", also for the steps that didn't run.
+- **Prompt 149 (zones keep the shape drawn) is done, pushed and on `main`.** A zone keeps the corners drawn, and where zones overlap the smallest wins. See "Prompt 149".
 - **Prompt 139 (positioning, record and compare) is done, with no code changed.** For 139b Herman chose the split: the map's dot gets its own calm position, from each AP's last 3 reports and a calmer filter, while man-down, collision and patrol keep today's. See "Prompt 139".
 - **Man-down:** the overnight test at the weak spot passed on 29 Dec. But on the afternoon of 28 Dec a still beacon somewhere else got 286 false moves and no red. **That fault is open, for Prompt 147c** (Open #43). Man-down is at 60.
-- **Prompt 133 (Ghost Patrol) is built and tested in a clone, not in the repo,** and waits for its STOP 2. The camera's alarms arrive, so 146 isn't needed. See "Prompt 133".
-- **Prompts 147, 147b and 148 are pushed and on `main`.** 148 went up on 27 Dec, and `main` is at `fde2ec5` since then. 147b's rule, F5t60, is the man-down rule in use: a move counts when 3 of the last 5 exact fixes are 2 m or more from the anchor; the anchor stays frozen for 60 s after a move, then settles to the median.
+- **147b's rule, F5t60, is the man-down rule in use:** a move counts when 3 of the last 5 exact fixes are 2 m or more from the anchor; the anchor stays frozen for 60 s after a move, then settles to the median.
 - **Commits are made in a new way since 29 Dec:** the session prepares an `.mbox` file in a clone, and Herman runs `git am` and the pushes. See "Working methodology".
 
-**Next up:** Prompt 133 (Ghost Patrol, from its STOP 2), then 147c (man-down), 151 (an AI uniform check on camera frames), 139b (the calmer dot) and 150 (the collision warning), then 137, 144, 138, 140 and 141. The full order is under "Where things stand".
+**Next up:** Prompt 147c (man-down), then 151 (an AI uniform check on camera frames), 139b (the calmer dot) and 150 (the collision warning), then 137, 144 (the movement log), 138, 140 and 141. 133a is dropped. The full order is under "Where things stand".
 
-**This replaces v14** (27 Dec), which is in git history: `git show fde2ec5:HANDOFF.md`, on `main`. v13 is `git show b623aa5:HANDOFF.md`, v12 `git show 2a627af:HANDOFF.md`, v11 `git show e632d13:HANDOFF.md` (its first commit was `075e9a6`), v10 `git show a6ee040:HANDOFF.md`, v9 `git show a1121ea:HANDOFF.md`, v8 `git show 5bb495f:HANDOFF.md`, v7 `git show 2975863:HANDOFF.md`, v6 `git show 2f00309:HANDOFF.md` and v5 `git show 56882ff:HANDOFF.md`. **v15 was written on 29 Dec** as its own docs commit, on top of 149's two on `fix/149-zone-shapes`. **v8 to v15 were written on a different PC from v7** (see "This PC" under "Environment quirks"); the parts marked "Intern laptop" describe the old machine. **Since v10 this file holds no device addresses, MACs, key IDs, device UUIDs, the project ID or real floor, building and zone names** (Herman, 18 Nov; zones since 29 Dec): read them live, from the Firestore records, the heartbeats and `ipconfig`. **Check every claim here against the current code, git history and data before relying on it.**
+**This replaces v15** (29 Dec, midday), which is in git history: `git show d4db3d7:HANDOFF.md`, on `main`. v14 is `git show fde2ec5:HANDOFF.md`, v13 `git show b623aa5:HANDOFF.md`, v12 `git show 2a627af:HANDOFF.md`, v11 `git show e632d13:HANDOFF.md` (its first commit was `075e9a6`), v10 `git show a6ee040:HANDOFF.md`, v9 `git show a1121ea:HANDOFF.md`, v8 `git show 5bb495f:HANDOFF.md`, v7 `git show 2975863:HANDOFF.md`, v6 `git show 2f00309:HANDOFF.md` and v5 `git show 56882ff:HANDOFF.md`. **v16 was written in the evening of 29 Dec** as its own docs commit, on top of 133's seven on `fix/133-ghost-patrol`. **v8 to v16 were written on a different PC from v7** (see "This PC" under "Environment quirks"); the parts marked "Intern laptop" describe the old machine. **Since v10 this file holds no device addresses, MACs, key IDs, device UUIDs, the project ID or real floor, building and zone names** (Herman, 18 Nov; zones since 29 Dec): read them live, from the Firestore records, the heartbeats and `ipconfig`. **Check every claim here against the current code, git history and data before relying on it.**
 
 ## Where things stand (29 Dec)
 
-- **Prompt 149 (zones keep the shape drawn, and the smallest wins) is done: live check accepted by Herman on 29 Dec.** See "Prompt 149" below.
-  - **The commits:** `44d3fe5` and `3fefc1b` on `fix/149-zone-shapes`, cut from `main` at `fde2ec5`. Herman applied them on 29 Dec at 12:36 with `git am`, then this file's v15 commit.
-  - **The live tree is on `fix/149-zone-shapes`,** and the backend has run its code since 12:38 on 29 Dec.
-  - **The push is Herman's:** `git push -u origin fix/149-zone-shapes`. It wasn't done yet when this was written, so check with `git ls-remote --heads origin`. Merging into `main` is Herman's call too; it's a fast-forward while `main` stays at `fde2ec5`.
+- **Prompt 133 (Ghost Patrol) is done: live check accepted by Herman on 29 Dec.** See "Prompt 133" below.
+  - **The commits:** `38f3e13`, `a43cfe3`, `6fae38b`, `a48ca2d`, `91eba52` and `a01787a`, applied by Herman at 14:12 with `git am`; `dd00515` (30 s as the default) at 20:16, after the live check; then this file's v16 commit.
+  - **The live tree is on `fix/133-ghost-patrol`,** cut from `main` at `d4db3d7`. The backend has run all seven since 20:18.
+  - **The push is Herman's:** `git push -u origin fix/133-ghost-patrol`. It wasn't done yet when this was written, so check with `git ls-remote --heads origin`. Merging into `main` is Herman's call too; it's a fast-forward while `main` stays at `d4db3d7`.
+  - **Patrol is off again** and the test alerts are resolved (Herman, 29 Dec).
+- **Prompt 149 (zones keep the shape drawn, and the smallest wins) is done, pushed and on `main`.** Live check accepted on 29 Dec. See "Prompt 149" below.
+  - **Pushed on 29 Dec:** Herman pushed `fix/149-zone-shapes` (`44d3fe5`, `3fefc1b` and HANDOFF v15) at 13:52, fast-forwarded GitHub's `main` to `d4db3d7` and reset the local `main` to `origin/main`. (v15 itself still says "not pushed", because it was written just before.)
 - **Prompt 139 (positioning, record and compare) is done: STOP 2 accepted on 28 Dec.** No code changed. The chosen change is Prompt 139b. See "Prompt 139" below.
 - **Man-down has one open fault** (Open #43): a still beacon got no red on the afternoon of 28 Dec. The overnight test at the weak spot passed.
-- **Prompt 133 (Ghost Patrol) waits for its STOP 2.** STOP 1 was accepted on 28 Dec. See "Prompt 133" below.
 - **Prompt 148 (the dashboard and editor fixes) is done, pushed and on `main`.** Built on 22 Nov, V5 confirmed by Herman on 27 Dec. See "Prompt 148" below.
   - **Pushed on 27 Dec:** Herman pushed `fix/148-dashboard-editor` at 23:12 and fast-forwarded GitHub's `main` to `fde2ec5` at 23:13, then reset the local `main` to `origin/main`. That's 148's 11 commits and HANDOFF v14. (v14 itself still says "not pushed", because it was written just before.)
   - **Report:** `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\148\report.md` (DIAGNOSE, the build, V1–V4, V5 with Herman's results, and the L7 recheck).
@@ -38,7 +40,7 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
     - `report.md`: the build and V1–V4;
     - V5 and what followed: `v5\`, `sweep2\`, `side-by-side\` and `worker-far-spot\`, each with a README.
 - **Prompt 147 (three fixes in a row) is superseded by 147b.** Its live check failed at L1.3 on 20 Nov, and Herman called a STOP. Its three commits sit under 147b's, on `main` since 22 Nov. See "Prompt 147".
-- **`main` holds everything up to 148 and HANDOFF v14** (`fde2ec5`). On 19 Nov Herman's fast-forward pushes took it to `a6ee040` (136, 142, 145 and 143, 40 commits ahead of `2975863`), then the two v11 commits; on 22 Nov to `b623aa5` (147 and 147b); on 27 Dec to `fde2ec5` (148 and v14). No merge commits.
+- **`main` holds everything up to 149 and HANDOFF v15** (`d4db3d7`). On 19 Nov Herman's fast-forward pushes took it to `a6ee040` (136, 142, 145 and 143, 40 commits ahead of `2975863`), then the two v11 commits; on 22 Nov to `b623aa5` (147 and 147b); on 27 Dec to `fde2ec5` (148 and v14); on 29 Dec to `d4db3d7` (149 and v15). No merge commits.
 - **The hardware is live every day** (Herman, 18 Nov), so the "dock day" of earlier versions no longer applies.
 - **The combined live checks ran on 19 Nov, from about 00:00 to 03:17.** Herman ran them and wrote the results in `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\live-checks\combined.md`, which stays out of the repo because it names devices and floors. Claude checked the results against the backend logs and Firebase.
   - **136's V6 passed.** L1: with the Omada IoT Transport Stream off from 01:23:55 to 01:33:02, one POSITIONING OFFLINE came at 01:25:02, both beacons' "holding the signal-loss alert" lines at 01:26:03, and no false man-down. L2: with two APs off, an amber at the third AP's spot, then a red 37 s after the last AP returned. L3.1: a signal-loss red 2 min 51 s after the beacon went off. L3.2: the real worker's two collisions with the simulated forklift came while its beacon was really on. None named it after the beacon went off, while the simulated pair kept colliding.
@@ -57,12 +59,13 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
 - **Pushed on 17 Nov,** at Herman's word: `fix/145-alerts-stay-dismissed` with `-u`, then the v9 commit. It carries 142's `9f28798`, so that commit is public too, and GitHub's `fix/142-floors-aps` has since moved to it. The `.env` scan of the range found none of the real values.
 - **Pushed on 18 Nov,** at Herman's word: `fix/143-floor-plans-tab` with `-u` (`102e60e`), then the v10 commit. The `.env` scans of the range found none of the real values, and no commit in it adds a real floor or building name.
 - **The camera status colours are committed** as `9f28798` (16 Nov, at Herman's word), the newest commit on `fix/142-floors-aps`, in 7 frontend files (`DeviceStatusPanel.tsx`, `APCCTVEditor.tsx`, `ApIcon.tsx`, `CameraPanel.tsx`, `CctvIcon.tsx`, `FloorMap.tsx` and `useCCTVHeartbeats.ts`). Camera icons go green, red or grey like the APs. Green means port 554 answers at the registered IP; the login state stays in the panel's Health check row.
-- **The camera on this PC** isn't the one measured on 5 Oct (see "Hardware and network"). Live view works since go2rtc and ffmpeg were installed on 14 Nov. It runs firmware 3.4.0 Build 260910 (Herman, 18 Nov). Its alarms and OpenAPI work: 2,644 alarms arrived from 19 Nov to 28 Dec (Open #22), and its health check logs in (Open #23).
+- **The camera on this PC** isn't the one measured on 5 Oct (see "Hardware and network"). Live view works since go2rtc and ffmpeg were installed on 14 Nov. It runs firmware 3.4.0 Build 260910 (Herman, 18 Nov). Its alarms and OpenAPI work: 2,644 alarms arrived from 19 Nov to 28 Dec and 533 on 29 Dec up to 16:26, all of those answered 200 (Open #22), and its health check logs in (Open #23).
+  - **It was moved on 29 Dec at about 14:49, and Herman redrew its detection area at about 15:09.** It was also without power from about 15:26 to 15:31. After either, check that `People` rows still arrive in the camera panel (see "Prompt 133").
 - **The floor set-up changed on 13–14 Nov and again on 19 Nov** (backend logs). At 19:44 on 13 Nov the old floor's three APs and its camera were removed through the dashboard, and that floor was deactivated. Since 00:30 on 14 Nov the active floor is another floor of the same building. **Since 00:02 on 19 Nov all three APs are placed on it** (two EAP660 HD and the EAP770), with the camera, so a beacon heard by all three gets exact fixes. The simulators need an active floor with at least three APs placed.
   - **The floor plan was corrected in the app on 28 Dec:** the scale at 15:57, two AP spots at 15:58 and 16:01. It now matches the tape within 1 cm; before, it was 7% too big. So positions and distances in older logs are on the old plan.
   - **The other two floors (29 Dec, from the log and 149's live check, not a Firestore read):** both inactive. The backup floor has no APs, and its old test zone was deleted at 12:44 (Open #32). The third floor was used for 149's live check, activated for about a minute, and its scale was put back exactly. **No floor had a zone at 13:10 on 29 Dec,** when the check's nine test zones were deleted.
-- **Last check at about 13:15 on 29 Dec** (read-only): the backend (:8000, started at 12:38), `next dev` (:3000) and go2rtc (:1984) were listening, and 1.2 GB of 15.7 GB was free.
-- **The check before, at about 22:30 on 27 Dec** (read-only):
+- **Last check at 20:20 on 29 Dec** (read-only): the backend (:8000) and `next dev` (:3000), both started at 20:18, and go2rtc (:1984, 20:17) were listening, and 0.8 GB of 15.7 GB was free (1.1 to 1.7 GB in the afternoon).
+- **An earlier check, at about 22:30 on 27 Dec** (read-only):
   - The backend (:8000), `next dev` (:3000) and go2rtc (:1984) were listening.
   - The dashboard showed the three APs and the camera online and 2 personnel, and the camera's live view played in SD and HD.
   - 3.3–3.4 GB of 15.7 GB was free.
@@ -76,40 +79,41 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
 - **The 134 fix plan, in the review's own order and titles** (the order from here follows it):
   1. 135: credentials and quick safety stops (**done**, on `main`).
   2. 136: man-down and collision correctness (**done**, on `main`; live check passed 19 Nov).
-  3. 133: Ghost Patrol, plus its prerequisites.
+  3. 133: Ghost Patrol, plus its prerequisites (**done** 29 Dec, on `fix/133-ghost-patrol`).
   4. 137: Firebase rules and account controls (FE-02 moved to 145).
   5. 138: reports and the simulator.
   6. 139: positioning robustness and observability (with 127 and 129).
   7. 140: reliability and housekeeping.
   8. 141: documentation pass.
 
-  142 (floors and APs, from Herman's 20 Oct list) came after 136 and is stacked on it. 145 (alerts that stay dismissed) is stacked on 142, and 143 (the Floor Plans tab) on 145. All four are on `main` now.
+  142 (floors and APs, from Herman's 20 Oct list) came after 136 and is stacked on it. 145 (alerts that stay dismissed) is stacked on 142, and 143 (the Floor Plans tab) on 145. All of these are on `main` now, and so are 147, 147b, 148 and 149.
 
   **The order from here** (Herman, 29 Dec):
-  1. **133, Ghost Patrol,** from its STOP 2 (see "Prompt 133").
-  2. **147c, man-down:** the still beacon that got no red (Open #43).
-  3. **151, an AI uniform check on camera frames.** New, not designed yet.
-  4. **139b, the calmer dot** (see "Prompt 139").
-  5. **150, the collision warning,** which comes too late (Open #44).
-  6. **137, 144, 138, 140 and 141.**
+  1. **147c, man-down:** the still beacon that got no red (Open #43).
+  2. **151, an AI uniform check on camera frames.** New, not designed yet.
+  3. **139b, the calmer dot** (see "Prompt 139").
+  4. **150, the collision warning,** which comes too late (Open #44).
+  5. **137, 144, 138, 140 and 141.**
+     - **144 is the movement log.** Its prompt file exists, and it needs a refresh before it runs (Herman, 29 Dec).
 
-  Done from the older order: 147b, 148, 139, and 149 for the zone shapes, which had been planned after 144. **146 isn't needed,** because the camera's alarms arrive (Open #22), and 133-prep is now the set-up in 133's own report. 133a has no place of its own in the new order.
+  Done from the older order: 147b, 148, 139, 149 and 133. **146 isn't needed,** because the camera's alarms arrive (Open #22). **133a is dropped** (Herman, 29 Dec): it was a fallback for getting the camera's events, and they arrive. 133-prep became the set-up in 133's report.
 
   The test-feedback clean-up (Open #36) is a short job before any real AI report or the demo.
 
 ## Git
 
 - **Branches:**
-  - `main` = `origin/main`: **`fde2ec5`** (27 Dec, HANDOFF v14). That's `a6ee040` (19 Nov: 136, 142, 145 and 143, 40 commits ahead of `2975863`, the v7 docs commit), the two v11 commits (`075e9a6`, `e632d13`), 147's three, 147b's five and 148's twelve. All by fast-forward pushes, with no merge commits. Herman reset the local `main` to `origin/main` after each (19 Nov at about 04:09, 22 Nov at 12:33, 27 Dec at 23:13).
-  - **`fix/149-zone-shapes`: the live tree is on it.** Cut from `main` at `fde2ec5` on 29 Dec at 12:36: `44d3fe5`, `3fefc1b` and the HANDOFF v15 commit. **Not pushed when this was written:** the push is Herman's (`git push -u origin fix/149-zone-shapes`), and so is merging into `main`.
+  - `main` = `origin/main`: **`d4db3d7`** (29 Dec, HANDOFF v15). That's `a6ee040` (19 Nov: 136, 142, 145 and 143, 40 commits ahead of `2975863`, the v7 docs commit), the two v11 commits (`075e9a6`, `e632d13`), 147's three, 147b's five, 148's twelve and 149's three. All by fast-forward pushes, with no merge commits. Herman reset the local `main` to `origin/main` after each (19 Nov at about 04:09, 22 Nov at 12:33, 27 Dec at 23:13, 29 Dec at 13:52).
+  - **`fix/133-ghost-patrol`: the live tree is on it.** Cut from `main` at `d4db3d7` on 29 Dec at 14:11: 133's seven commits and the HANDOFF v16 commit. **Not pushed when this was written:** the push is Herman's (`git push -u origin fix/133-ghost-patrol`), and so is merging into `main`.
+  - `fix/149-zone-shapes` (`d4db3d7`): pushed with `-u` on 29 Dec at 13:52, level with its GitHub branch and the same commit as `main`.
   - `fix/148-dashboard-editor` (`fde2ec5`): pushed with `-u` on 27 Dec, level with its GitHub branch and contained in `main`.
   - `fix/147b-man-down-moves` (`b623aa5`) and `fix/147-man-down-still` (`2a627af`): pushed with `-u` on 22 Nov, level with their GitHub branches and contained in `main`.
   - `fix/136-man-down-collision` (`3ab8adc`): local only, fully contained in `main`. Its upstream is `origin/main`, so git reports it as behind.
   - `fix/142-floors-aps` (`9f28798`), `fix/145-alerts-stay-dismissed` (`a1121ea`) and `fix/143-floor-plans-tab` (`a6ee040`): each level with its GitHub branch and contained in `main`.
-  - **The merges of 136, 142, 145, 143, 147, 147b and 148 are done.** Treat the merge and push steps at the end of their reports as history. New work starts from `main`, or from `fix/149-zone-shapes` while 149 isn't merged (Herman's call). 133 is built on 149.
+  - **The merges of 136, 142, 145, 143, 147, 147b, 148 and 149 are done.** Treat the merge and push steps at the end of their reports as history. New work starts from `main`, or from `fix/133-ghost-patrol` while 133 isn't merged (Herman's call).
   - Gone: `review/134` (with the Intern laptop) and `fix/135-credentials-safety-stops` (locally and on GitHub). Someone deleted `claude/repo-review-r1fviz` on GitHub on 7 Oct, after its merge (`ef1a1d3`); all its commits are on `main`. This clone's `origin/claude/repo-review-r1fviz` (from a 22 Sep fetch) is the last ref with that name: **keep it** (Herman, 18 Nov). Never run `git fetch --prune` or `git remote prune origin`; a plain fetch keeps it.
 - **Fetching and pushing:** use `GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git fetch|push origin …`. A plain fetch can hang on a credential prompt.
-- **Commits since v7** (all on `main`, apart from the last three, which are on `fix/149-zone-shapes`):
+- **Commits since v7** (all on `main`, apart from the last eight, which are on `fix/133-ghost-patrol`):
 
   | Commit | What |
   |---|---|
@@ -177,7 +181,75 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
   | `fde2ec5` | HANDOFF v14: 148 done after V5; 147 and 147b on `main` |
   | `44d3fe5` (29 Dec) | **149**: zones keep the shape drawn |
   | `3fefc1b` (29 Dec) | **149**: where zones overlap, the smallest wins |
-  | the next commit | HANDOFF v15 (this file): 149 done after its live check; 139's results; 133 waiting for STOP 2; the new order |
+  | `d4db3d7` | HANDOFF v15: 149 done after its live check; 139's results; the new order |
+  | `38f3e13` (29 Dec) | **133**: the patrol tracker publishes its visits |
+  | `a43cfe3` | **133**: a patrol log can take the camera's verdict |
+  | `6fae38b` | **133**: Ghost Patrol checks visits against the camera |
+  | `a48ca2d` | **133**, frontend: Patrol Reports show what the camera saw |
+  | `91eba52` | **133**, harness: checks for Ghost Patrol |
+  | `a01787a` | **133**, docs: Ghost Patrol as built |
+  | `dd00515` | **133**: a person counts as in view for 30 s around each camera event |
+  | the next commit | HANDOFF v16 (this file): 133 done after its live check; the rejected option; 133a dropped |
+
+## Prompt 133: Ghost Patrol (28–29 Dec; done)
+
+**Built and tested in a clone on 28 Dec, applied by Herman on 29 Dec, live check accepted the same day.** Backend, frontend, harness and docs. Report: `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\133\report.md`. How it works in detail: `SYSTEM_OVERVIEW.md` §3.3.
+
+- **What it does:** it raises `ghost_patrol` when a guard's beacon is at a checkpoint but the linked camera sees no person.
+  - `ghost_patrol_service.py` looks every 5 s, beside the patrol tracker and outside `pipeline_lock`. It adds up the time at the checkpoint with no `PEOPLE` event within 30 s before or after. At 30 s for one guard, checkpoint and cycle it raises one alert, also while the beacon is still lying there.
+  - A camera it can't trust never raises an alert: none linked, offline, no alarm for 24 h, human detection off, or the backend just started. The visit then says "Not checked".
+  - Patrol Reports has a Camera column: "Seen", "Not seen (8 s)" or "Not checked".
+  - **The one-alert-per-cycle limit** (COR-12's second half, Open #5) is in this service, not in `verify_multimodal()`.
+- **The 30 s pad** (`GHOST_PATROL_PAD_S`; Herman, 29 Dec). A person counts as in view for 30 s before and after each `PEOPLE` event. It was built as 10 s.
+  - **Why:** the camera goes quiet while a person stands still. In L0's second run the gaps between people events were 51 s and 55 s, and in L1 up to 42 s. 10 s either side bridges a gap of 20 s, and 30 s bridges 60 s.
+  - **What it costs:** the alert for a beacon left behind comes later. In the live check it came 97 s (L2) and 106 s (L5) after the last people event.
+  - It ran from `backend/.env` during the live check, from 14:49. Since `dd00515` it's the default in the code, so the line in `.env` can go.
+
+**The live check (29 Dec, 14:32 to 16:26).** One guard beacon, one checkpoint on the route (the EAP770) and one camera, with a 10-minute patrol cycle. Claude read every step from the backend log; what Herman saw on the pages is marked.
+
+| Step | Ran? | Result |
+|---|---|---|
+| L0, what the camera reports | twice | First run (14:32): no people event in the whole minute standing still. Second run (14:43): gaps of 51 and 55 s, so the pad went from 10 to 30 s |
+| L1, a real visit | twice | **First try (15:04): a false alert,** see below. **Second try (15:17:59 to 15:19:50): passed.** 11 people events, 0 s unseen, no alert, and Patrol Reports shows "Seen" (Herman) |
+| L2, a beacon left behind | yes | **Passed.** Alert at 15:21:21. Somebody walked past meanwhile |
+| L3, left over the end of the cycle | yes | **Passed.** One more alert in the next cycle, at 15:22:02 |
+| L4, no camera | yes, by unplugging it | **Passed, in the log only:** `camera_offline`, 0 s unseen. That there was no alert proves little, because that cycle already had its alert |
+| L5, somebody comes back into view | three times | First try (15:33) doesn't count, and the second (15:37) showed only that the count pauses. **Third (16:13): passed.** Alert at 16:16:22, about 1.5 minutes later than without the return |
+| L6, tidy up | yes | Alerts resolved, patrol off (Herman) |
+
+**What didn't run, or wasn't confirmed:**
+1. **L5 with another person.** Herman walked back into view instead. The camera can't tell who it sees, so SKYE's part is the same.
+2. **"Not checked" on the Patrol Reports page.** The log has the verdict for L4. The page's words are checked only by `f133_camera_column_check.ts`.
+3. **L4 by unlinking the camera** (Covers Checkpoint set to None), the plan's alternative to unplugging it. Only the harness checks it.
+4. **The 5-minute pause before L2 and L3.** They ran straight after L1.
+5. **L6's last line,** whether the camera is still linked to its checkpoint. Look at it before patrol is turned on again.
+6. **A rerun on `dd00515`.** It only makes the value used in the live check the default, which the harness checks (#18 in `f133_ghost_patrol_inprocess.py`).
+
+Only the harness has tried two cameras on one checkpoint. The live route had one checkpoint and one guard.
+
+**The false alert (15:04:27), and its cause: the camera's detection area, not SKYE's rule.**
+- Herman stood at the checkpoint with the beacon from 15:03:40 to 15:05. The position was right, 0.1 to 0.4 m from the checkpoint.
+- The camera had been moved at about 14:49, and its detection area hadn't been redrawn. From 14:45:18 until the area was redrawn at about 15:09 it sent **no people event at all,** though it reported movement as big as a person at least 21 times. In about a minute after the redraw it sent 9. Herman also thought they had stood outside the area. That is why the area is taken as the cause; the camera itself doesn't say.
+- SKYE couldn't tell: the camera was online, its alarms arrived, and its human detection didn't show as off.
+- **To prevent it:** after the camera is moved or has lost power, redraw and save the area on its own page, then stand at the checkpoint and look for `People` rows in the dashboard's camera panel. `SYSTEM_OVERVIEW.md` §4.8 has that check too.
+- **The day's other eight alerts:**
+  - 15:21:21, 15:22:02, 15:42:28, 16:16:22 and 16:24:26 were right: the beacon lay alone.
+  - 15:34:13 (L5's first try) came too early. The beacon had been alone for about 35 s, and the camera recognised nobody from 15:25:21 to 15:39:39. Whether that was the power cut or Herman standing outside the area isn't settled.
+  - 14:31:52 and 14:39:46 came during the set-up and L0, still with the 10 s pad. Where Herman stood then wasn't noted, so they count neither way.
+
+**Rejected option: "Not checked" when the camera sees movement but recognises nobody** (Herman, 29 Dec).
+- **The idea:** time within 30 s of a `MOTION` box at least half the picture's height, with no `PEOPLE` event near it, counts as neither seen nor unseen. It would have stopped the false alert.
+- **Why it's out: it holds back real alerts.** With the day's log replayed through it, the false alert went, but three of the five right ones didn't come before the cycle ended or the beacon was picked up (15:21, 15:22 and 16:24), because something big moved nearby. The 15:34 alert came about a minute later. Checking the camera after moving it prevents the same false alert at no cost.
+- An earlier version, "stop trusting the camera after three such movements until it recognises someone", was dropped before that: in the older logs it would have lasted up to 135 minutes.
+- **Kept, not in the repo** (`skye-scratch\133\`): `133b-2-rule.mbox` is the finished commit (31 suites and `tsc` passed; it applies on `dd00515`), `tools\live_replay.py` is the replay, and `results\live\` has the log and the results (private). The table is in `report.md`.
+
+- **Known limits:**
+  - The camera sees a person, not which one, so anybody in its area pauses the count.
+  - A person who bends down or sits may not be recognised.
+  - A beacon lying at the checkpoint counts as there only about two thirds of the time, because its position drifts in and out of the 1.0 m radius. So an alert can take longer than the settings suggest.
+  - When a cycle ends in between, two alerts can come close together (41 s apart in L2 and L3).
+- **To use it:** patrol on with a route, a camera with Covers Checkpoint set to a checkpoint on it, and the detection area as wide as the view allows, up to about 4 m around the AP.
+- **Tests (29 Dec, on the seven commits):** 31 in-process suites, 340 checks; the five Node checks 10, 22, 20, 24 and 8; `tsc` exit 0 on the first six (the seventh changes no frontend file); `selftest.py` PASS on the first six and again with the rejected commit on top; `commit_scan.py` found nothing real.
 
 ## Prompt 149: zones keep the shape drawn, and the smallest wins (28–29 Dec; done)
 
@@ -201,21 +273,6 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
   - The dashboard loads zones once: reload it after changing zones or recalibrating.
   - A backend from before 149 leaves out zones drawn since, until they're redrawn.
   - More than 200 corners gives only "Failed to save zone". A small zone on top can cover the ✕ of a bigger one; the table under the map still deletes it.
-
-## Prompt 133: Ghost Patrol (28 Dec; built in a clone, waits for STOP 2)
-
-**Nothing of it is in the repo yet.** STOP 1 was accepted by Herman on 28 Dec. It's six commits in `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\133\clone` (also in `133\patches\`), on a base with exactly the files of 149's two commits. Report, with the set-up and the live check: `133\report.md`.
-
-- **What it does:** it raises `ghost_patrol` when a guard's beacon is at a checkpoint but the linked camera sees no person.
-  - A new service beside the patrol tracker looks every 5 s. It counts the time at the checkpoint that is more than 10 s from any `PEOPLE` event. At 30 s for one guard, checkpoint and cycle it raises one alert, also while the beacon is still lying there.
-  - A camera it can't trust never raises an alert: none linked, offline, no alarm for 24 h, human detection off, or the backend just started. The visit then says "Not checked".
-  - Patrol Reports gets a Camera column: "Seen", "Not seen (8 s)" or "Not checked".
-- **The camera's alarms arrive, so 146 isn't needed** (Open #22). What was 133-prep is the set-up in the report.
-- **Herman's answers (28 Dec):** the camera's detection area as wide as the view allows, up to about 4 m round the EAP770; 30 s stays, and the 10 s and 30 s are decided after L0; short "Not seen" visits show their seconds and raise nothing.
-- **Tests in the clone:** 31 in-process suites, 338 checks (149's 297 and 41 new); five Node checks (22, 20, 24, 8 and 10); `tsc` exit 0.
-- **STOP 2, at Herman's word:** put the commits on the real branch, rerun every test and the normal `commit_scan.py`, and give Herman the `.mbox` file. The backend is stopped while it's applied. Then Herman runs **L0**, which measures how often the camera reports a person standing still (a gap over 8 s means new numbers before going on), and L1 to L6.
-- **For the HANDOFF after that:** the one-alert-per-cycle limit (COR-12's second half, Open #5) is in the new service, not in `verify_multimodal()`.
-- **A limit:** the camera sees a person, not which one.
 
 ## Prompt 139: positioning, record and compare (28–29 Dec; done, no code changed)
 
@@ -573,7 +630,7 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
   - Prepare commits only when asked, and split them logically (frontend in its own commit).
   - Run `git diff --cached --stat` right before every commit.
   - **Push only when Herman says so.**
-  - Work goes on **fix branches** cut from `main`; while 149 isn't merged, the next prompt's base (`main` or `fix/149-zone-shapes`) is Herman's call. A prompt that needs a branch says so.
+  - Work goes on **fix branches** cut from `main`; while 133 isn't merged, the next prompt's base (`main` or `fix/133-ghost-patrol`) is Herman's call. A prompt that needs a branch says so.
   - **HANDOFF.md and README.md are tracked.** Commit changes to them only when asked. Never modify `frontend/package*.json` (Herman's own lockfile update is `13491a9`) or `backend/encode.py`.
   - **The repo is public.** Never put the 134 review's text, or any description of a **security** finding (`SEC-xx`) that isn't fixed yet, into a tracked file, a commit message or a push. Correctness, reliability and documentation items can be described (the open threads below do), and so can fixed findings, whose IDs the commit messages already carry.
   - **Herman runs git commands himself from these messages**, including steps labelled as Claude's: on 16 Oct he ran the post-merge switch before anything was merged. Give him copy-paste commands in the order he should run them, with any precondition (such as "merged on GitHub") stated before the command. On 17 Nov he had Claude run the 145 push and the v9 commit and push, and on 18 Nov the 143 push and the v10 commit and push.
@@ -594,7 +651,7 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
 - **Herman's Chrome:** don't use it (Claude in Chrome) without asking him first (Herman, 18 Nov). A browser test touches only test devices on an inactive floor. On 27 Dec he asked Claude to recheck 148's L7 in it; that used one new tab, opened the camera's live view and changed nothing. On 29 Dec a separate session ran 149's live check in Herman's browser, in a second tab. Its steps 9 and 10 needed an inactive floor activated for about a minute and three test zones on the live floor; that was part of that check, not a new rule.
 - **Live system:**
   - Herman's dev backend is `uvicorn main:app --reload --host 0.0.0.0 --port 8000` (backend venv). `next dev` is on :3000.
-  - The live tree is on `fix/149-zone-shapes`: `main` (`fde2ec5`) and 149. Switching it to `main` before 149 is merged would drop 149, and zones drawn since would disappear from the maps; ask Herman before switching it at all.
+  - The live tree is on `fix/133-ghost-patrol`: `main` (`d4db3d7`) and 133. Switching it to `main` before 133 is merged would drop Ghost Patrol; ask Herman before switching it at all.
   - Saving any `.py` under `backend/` reloads the backend. Each reload costs one new camera OpenAPI login, and produces a short burst of "RuntimeError: No response returned" tracebacks (see Open #15). On 17 Nov one was also followed by a 22 s Firebase hang (Open #15, parked for 140).
   - **go2rtc runs from Herman's own terminal** (`tools\go2rtc\.\start.ps1`). Herman decided on 7 Oct: no auto-start, and don't propose launchers again unless he asks.
   - **Never stop processes by name or path:** Herman's go2rtc and any scratch copy share an executable path. Stop only PIDs you started. (Claude killed Herman's go2rtc once on 7 Oct; `start.ps1` restarted it within 10 s.)
@@ -634,13 +691,14 @@ Paste this into a new chat to resume. Project: FastAPI + Firebase (Firestore/RTD
 | **147b** | **the stillness-timer fix, revised:** a move is 3 of the last 5 fixes, and the anchor settles (F5t60; Open #31) | **accepted (Herman, 22 Nov), pushed 22 Nov and on `main`** (4 commits and v13, with the map fix); V1–V4 passed 20 Nov; **live check V5 complete:** L1 passed, L2 passed in its 22 Nov redo, and L3 passed for the worker; for the guard's L3 failure (STOP 3), the reruns point to the weaker guard beacon at a weak spot (Herman's reading; see "Prompt 147b") |
 | **148** | **dashboard and editor fixes** (D1–D8: the tooltip, alert order and dates, cancel placing, the remembered floor, the calibration scale, the zone wording, the camera box, local alert times; plus report times and the alert link; Open #34, #35) | **done, pushed 27 Dec and on `main`** (11 commits and v14); V1–V4 passed 22 Nov; **live check V5 (L0–L9) confirmed by Herman 27 Dec**, with the camera-box fix `aabe57e` |
 | **139** | **positioning, record and compare** | **done** (STOP 2 accepted 28 Dec); no code changed; the chosen change is 139b |
-| **149** | **zones keep the shape drawn, and the smallest wins** (Open #33) | **done:** 2 commits on `fix/149-zone-shapes`; **live check accepted by Herman 29 Dec,** with two gaps (see "Prompt 149") |
-| **133** | **Ghost Patrol** (also covers 146's alarm check and 133-prep) | **next:** built and tested in a clone, STOP 1 accepted 28 Dec, waits for STOP 2 |
-| 147c | man-down: the still beacon that got no red (Open #43) | planned, after 133 |
+| **149** | **zones keep the shape drawn, and the smallest wins** (Open #33) | **done, pushed 29 Dec and on `main`** (2 commits and v15); **live check accepted by Herman 29 Dec,** with two gaps (see "Prompt 149") |
+| **133** | **Ghost Patrol** (also covers 146's alarm check and 133-prep) | **done:** 7 commits on `fix/133-ghost-patrol`; **live check accepted by Herman 29 Dec,** with one false alert explained and some steps not run (see "Prompt 133") |
+| 133a | a fallback for getting the camera's events | **dropped** (Herman, 29 Dec): the alarms arrive |
+| 147c | man-down: the still beacon that got no red (Open #43) | **next** |
 | 151 | an AI uniform check on camera frames | planned, after 147c; not designed yet |
 | 139b | the calmer dot: the split, the last 3 reports, the calmer filter | planned, after 151 |
 | 150 | the collision warning (Open #44) | planned, after 139b |
-| 137, 144, 138, 140, 141 | 137: rules and account controls (FE-02 moved to 145); 138: reports and simulator; 140: reliability; 141: docs; 144's topic isn't recorded here | planned, in this order, after 150 (140 and 141 each have a note in #39; 138 has one in #42) |
+| 137, 144, 138, 140, 141 | 137: rules and account controls (FE-02 moved to 145); 138: reports and simulator; 140: reliability; 141: docs; 144: the movement log (its prompt file exists and needs a refresh before it runs) | planned, in this order, after 150 (140 and 141 each have a note in #39; 138 has one in #42) |
 
 ## VIGI camera
 
@@ -803,11 +861,11 @@ The rest of this section is the Intern laptop and the 5 Oct camera, up to 16 Oct
 ### Herman's decisions
 | # | Decision | Status |
 |---|---|---|
-| 2 | Patrol stays off until Ghost Patrol (both floors: `patrol_enabled=false`, empty route) | applies in 133 |
-| 3, 4 | The verdict is stored on the patrol log; the window pads are ±10 s | 133 |
+| 2 | Patrol stays off until Ghost Patrol (both floors: `patrol_enabled=false`, empty route) | Ghost Patrol is built; patrol is off again since the live check (29 Dec) |
+| 3, 4 | The verdict is stored on the patrol log; the window pads are ±10 s | done in 133; the pads are ±30 s since 29 Dec |
 | 6, 7 | Live view over WebRTC with backend signalling; audio off | done (132) |
-| A2 | `alarm_config` (mismatch/unknown) feeds the verdicts somehow | 133 |
-| A3 | Herman draws the camera's detection area | 133 |
+| A2 | `alarm_config` (mismatch/unknown) feeds the verdicts somehow | done in 133: `mismatch` means "Not checked" |
+| A3 | Herman draws the camera's detection area | done, and redrawn on 29 Dec after the camera was moved |
 | 7 Oct | Option A (WebRTC on the LAN address); option 2 (ffmpeg in front); mDNS sockets accepted; password on ffmpeg's command line accepted; API hardening; go2rtc started by hand (no auto-start); work on `main` (superseded: fix branches since 136) | done |
 | 9 Oct | Man-down: latch one stillness alert per episode (Open #1) | done (`2f00309`) |
 | 14 Oct | Remove the stray root `package-lock.json` and root `node_modules` (Herman ran the deletes; Claude Code's auto mode blocks them) | done (`73b0e3f`) |
@@ -855,11 +913,15 @@ The rest of this section is the Intern laptop and the 5 Oct camera, up to 16 Oct
 | 27 Dec | HANDOFF v14 committed on `fix/148-dashboard-editor` as its own commit; 148 pushed and `main` fast-forwarded to `fde2ec5` that night (Herman ran both) | done |
 | 28 Dec | 139's STOP 2: for 139b, the split with the last 3 reports and the calmer filter; its own prompt | planned |
 | 28 Dec | 149: where zones overlap, the smallest by area wins everywhere; equal areas in a fixed order; a commit of its own | done (`3fefc1b`) |
-| 28 Dec | 133's STOP 1 accepted: the detection area up to about 4 m round the EAP770, 30 s kept until L0, and short "Not seen" visits shown with their seconds but without an alert | built in the clone; STOP 2 next |
+| 28 Dec | 133's STOP 1 accepted: the detection area up to about 4 m round the EAP770, 30 s kept until L0, and short "Not seen" visits shown with their seconds but without an alert | done; the pad became 30 s on 29 Dec |
 | 29 Dec | The overnight man-down test at the weak spot passed. The afternoon of 28 Dec stays open, for 147c | open (Open #43) |
 | 29 Dec | 149's live check accepted with its two gaps, and the test zones deleted; Open #32 and #33 closed | done |
 | 29 Dec | The session prepares an `.mbox` file; Herman runs `git am` and the pushes | standing |
-| 29 Dec | The order: 133, 147c, 151 (an AI uniform check on camera frames), 139b, 150 (the collision warning), then 137, 144, 138, 140 and 141; 146 isn't needed | standing |
+| 29 Dec | The order: 133, 147c, 151 (an AI uniform check on camera frames), 139b, 150 (the collision warning), then 137, 144, 138, 140 and 141; 146 isn't needed | standing; 133 is done, so 147c is next |
+| 29 Dec | 133a dropped: it was a fallback for getting the camera's events, and the alarms arrive. 144 is the movement log; its prompt file needs a refresh before it runs | standing |
+| 29 Dec | 133: 30 s is the default for `GHOST_PATROL_PAD_S` | done (`dd00515`) |
+| 29 Dec | 133: "Not checked" when the camera sees movement but recognises nobody: rejected after the replay, because it also held back three real alerts. The commit and the replay stay in `skye-scratch\133\` | rejected (see "Prompt 133") |
+| 29 Dec | 133's live check accepted; Patrol Reports shows "Seen" for the 15:17 visit | done |
 
 The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patrol) and section 8 (live view; **section 8 is partly superseded**, see Open #10).
 
@@ -893,7 +955,7 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
 2. **`/alerts` was cleared before 5 Oct 11:13:** Herman did it (answered 9 Oct). Resolved.
 3. **Prompt 127** needs ground truth for the Sep 30 and Oct 1 captures. The captures themselves were in the Intern laptop's archive and aren't on this PC.
 4. **Prompt 129,** the null-RSSI grace period, is not started.
-5. **The simulator's Ghost Patrol bug: fixed in 135** (`a0a081d`). Each scripted event now raises only its own alert. The per-cycle limit on `ghost_patrol` inside `verify_multimodal()` is still 133's job (COR-12, second half). It's built in 133's clone, in the new Ghost Patrol service instead.
+5. **The simulator's Ghost Patrol bug: fixed in 135** (`a0a081d`). Each scripted event now raises only its own alert. COR-12's second half, one `ghost_patrol` per cycle, is **done in 133**, in `ghost_patrol_service.py` instead of `verify_multimodal()`.
 6. **Kalman lock-up** (`kalman_service.py`; COR-02 in the review): solves more than 8 m away are rejected and still refresh `_last_seen`. Recalibration also triggers it. **Fixed in 136** (`73f131a`), on `main` since 19 Nov.
 7. **Sep 23 ingest latency** (median 322 ms, p99 2.3 s) is unexplained.
 8. **`.env` changes need a backend restart.** `--reload` only watches `.py` files. (`start.ps1` re-reads the camera password by itself.)
@@ -946,7 +1008,8 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
 22. **The camera's alarms arrive. Closed 29 Dec** (Herman, on 133's DIAGNOSE), so Prompt 146 isn't needed. The older notes below are kept in case the failure returns.
     - **19 Nov to 28 Dec:** 2,644 alarm posts, none refused, dropped or ended by `ClientDisconnect`; 2,637 have their "200" line. A post arrives 1.6 s after the event (median), 3.1 s at most.
     - **The other 7** took the backend over half a second (six 0.5–0.6 s, one 15.4 s). The camera had already hung up, and uvicorn then logs no answer. Their events were kept. No change needed.
-    - **Not known yet:** how often the camera reports a person who stands still. 133's L0 measures it.
+    - **How often it reports a person who stands still** (133's live check, 29 Dec): gaps of 42 to 55 s between people events, and in one minute none at all. That's why Ghost Patrol's pad is 30 s.
+    - **29 Dec, 12:38 to 16:26:** 533 more alarm posts, all answered 200.
     - **19 Nov:** 107 alarm requests between 00:04 and 02:03, all answered 200, with no traceback, after Herman set up the camera's alarm settings on 18 Nov.
     - **16–17 Nov:** alarms now arrive often in the daytime and still fail the same way. On 17 Nov, 164 requests failed between 07:27 and 14:09, with two `ClientDisconnect` lines each; the traceback opened was at `routes/vigi_routes.py:35`. There were similar bursts on 16 Nov. **Parked** (Herman, 17 Nov). The notes below are from 14 Nov.
     - Only two alarm POSTs arrived, at 02:25:00 and 02:26:24: the first about 2 min 10 s after the 02:22:44 backend start, the second about 18 s after the 02:26:02 start. Each came 7–15 s after a live-view open (02:24:53 and 02:26:10). Both carried the right secret (the 404 check at `routes/vigi_routes.py:32-33` comes first), and both failed with `starlette.requests.ClientDisconnect` at `routes/vigi_routes.py:35` (`await request.body()`). Each is logged twice, by SKYE's error handler and by uvicorn: about 475 lines per alarm.
@@ -1056,6 +1119,11 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
     - **Why:** on these walks the position is about 1.8 m off and 1.3 s behind, and the look-ahead is only 3 s.
     - **False alerts too:** while Herman stood still for 8 s before a walk, there was an alert against a forklift 5 to 8 m away in 21% of the cases.
     - Herman's true position can be 1 to 2 s off, so these numbers are rough. 139b doesn't change this warning, by design.
+45. **Ghost Patrol: small things left from 133's live check (29 Dec).** None blocks anything.
+    - Before patrol is turned on again, check that the camera still has its checkpoint, and that `People` rows arrive for someone standing there.
+    - "Not checked" on the Patrol Reports page hasn't been confirmed by eye. The next time the camera is offline during a visit, look at it.
+    - L5 with a second person hasn't been tried.
+    - The rejected option (see "Prompt 133") was judged on one afternoon with seven alerts (the two from the set-up and L0 weren't in the replay). Look at it again only if false alerts come back with a camera whose area is right, and then with more recorded days.
 
 ## Test harness (`tools/harness/`; `tools/harness/README.md` has the commands)
 - **Point it at a `git archive` export, never the live `backend/`:**
@@ -1100,18 +1168,20 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
   | `f147b_move_window_inprocess.py` (147b) | **10/10** (on 147's tip it fails 8, both walk checks among them) |
   | `f149_zone_shape_inprocess.py` (149) | **31/31** |
   | `f149b_zone_overlap_inprocess.py` (149) | **17/17** (13 fail with only 149's first commit) |
+  | `f133_ghost_patrol_inprocess.py` (133) | **43/43** (on the code before 133, 36 fail) |
 
   - **The Node checks** (frontend logic, not Python), from PowerShell, each needing `frontend/utils` beside `tools/`:
     - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools\harness\f143_wall_guides_check.ts` (143): expect `22 passed`;
     - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools\harness\f148_dashboard_check.ts` (148): expect `20 passed`. On the code before 148 it stops with `ERR_MODULE_NOT_FOUND`;
     - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools\harness\f149_zone_shape_check.ts` (149): expect `24 passed`;
-    - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools\harness\f149b_zone_overlap_check.ts` (149): expect `8 passed`.
-  - **The current counts (29 Dec, on 149's two commits):** `selftest.py` PASS and the 30 in-process suites above at their counts, **297 checks, all passed**; the four Node checks as above; `tsc` exit 0. `run_smoke.py` and `vigi_131_test.py` weren't run (they start servers). Before 149 it was 28 suites and 249 checks.
+    - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools\harness\f149b_zone_overlap_check.ts` (149): expect `8 passed`;
+    - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools\harness\f133_camera_column_check.ts` (133): expect `10 passed`.
+  - **The current counts (29 Dec, on 133's seven commits):** the 31 in-process suites above at their counts, **340 checks, all passed**, and the five Node checks as above. `selftest.py` PASS and `tsc` exit 0 on the first six (the seventh changes a default, its harness and docs). `run_smoke.py` and `vigi_131_test.py` weren't run (they start servers). Before 133 it was 30 suites and 297 checks.
   - The 135 tests are `sec04`, `sec01`, `cor05`, `cor12`, `cor01` and `cor08`. All six fail or crash on `2f00309`, the code before 135.
   - COR-05 and COR-12 fake the simulators' HTTP client and send them to a dead port. The harness tripwire doesn't cover `localhost`, and `localhost:8000` is the live backend.
   - The review's fix plan asks every later prompt to add an in-process test for each finding it closes.
-  - The 136, 142, 145 and 143 suites are on `main` since 19 Nov, and 147's and 147b's since 22 Nov. 148's Node check is on `main` since 27 Dec, and 149's two suites and two Node checks are on `fix/149-zone-shapes`. The reports have each suite's result on the code before the change.
-  - `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\147b\run_suites.sh <export> <repo>` runs `selftest.py` and the 28 in-process suites one at a time, from inside the export, and prints each one's last result line. On 147b's code (20 Nov) and on 148's (`aabe57e`, 27 Dec), all 249 checks passed. (`skye-scratch\147\run_suites.sh` is 147's version, with 27 suites.) `skye-scratch\149\tools\lanes149.sh <commit> <results folder>` runs every in-process suite of a commit in 149's clone side by side, in just over a minute, but not `selftest.py`.
+  - The 136, 142, 145 and 143 suites are on `main` since 19 Nov, and 147's and 147b's since 22 Nov. 148's Node check is on `main` since 27 Dec, 149's two suites and two Node checks since 29 Dec, and 133's suite and Node check are on `fix/133-ghost-patrol`. The reports have each suite's result on the code before the change.
+  - `D:\DOWNLOAD\Y3S2\FYP\skye-scratch\147b\run_suites.sh <export> <repo>` runs `selftest.py` and the 28 in-process suites one at a time, from inside the export, and prints each one's last result line. On 147b's code (20 Nov) and on 148's (`aabe57e`, 27 Dec), all 249 checks passed. (`skye-scratch\147\run_suites.sh` is 147's version, with 27 suites.) `skye-scratch\149\tools\lanes149.sh <commit> <results folder>` runs every in-process suite of a commit in 149's clone side by side, in just over a minute, but not `selftest.py`. `skye-scratch\133\tools\lanes133.sh <commit>` does the same for 133's clone, and `lanes133_low.sh <commit> <earlier suites.txt>` runs two lanes and waits when under 700 MB is free (about 3.5 minutes).
   - Since 136, `run_smoke.py`'s sweeper also raises `positioning_offline` for the seeded stale worker.
   - **Never pass `--backend-dir` to `selftest.py`:** its first argument is a scratch folder, and a runner once wrote a `--backend-dir/` folder into the repo root.
 
@@ -1156,7 +1226,7 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
       - `147b\worker-far-spot\`: the worker at the guard's spot, the L2 check and the L2 redo (`wfs_run.py`, `l2_redo.py`);
       - `147b\v13\`: v13's commit message and scan output;
       - `beacon-signal\`: the V5 night's beacon notes and timelines.
-    - **Since then:** `148\report.md`; `139\` (the report, `tools\` with the replay engine, `data\` with real positions: private); `149\` (the report, `149.mbox`, `v15.mbox`, `tools\` and the clone); `133\` (the report, `patches\`, `tools\` and the clone; `results\` is private).
+    - **Since then:** `148\report.md`; `139\` (the report, `tools\` with the replay engine, `data\` with real positions: private); `149\` (the report, `149.mbox`, `v15.mbox`, `tools\` and the clone); `133\` (the report, `133.mbox`, `133b-1-pad.mbox`, the rejected `133b-2-rule.mbox`, `v16.mbox`, `tools\` with `live_replay.py`, and the clone; `results\` is private).
   - **The `.env` scan** (PowerShell): `git diff origin/main...<branch> | backend\venv\Scripts\python.exe -I D:\DOWNLOAD\Y3S2\FYP\skye-scratch\136\scan_env.py .` prints key names only. In Git Bash, use forward slashes.
   - **Line endings:** `HANDOFF.md` is CRLF here (the Intern-laptop note below says LF). Check with `git ls-files --eol`.
   - **Logs:** backend logs split into 50 MB `.partNNN.log` files (about 75 minutes each on 16–17 Nov). The names are in UTC (`skye-YYYYMMDD-HHMMSS`), one file per process start or reload; local time is UTC+8. A directory listing can show a stale size for the file being written, so open the file to check it. Each position decision logs one `[MEMBERSHIP-128]` line (person, fresh APs, outcome, x, y), so man-down can be replayed offline (Open #31). A raised alert and a settings save's value aren't logged, and 145's restart-check line appears only for someone the process hasn't seen move (Open #39). The access log has the `PUT /settings/safety` calls and the alert calls (`/acknowledge`, `/feedback`).
@@ -1202,9 +1272,9 @@ The design notes are in `docs/vigi-integration-design.md`: section 7 (Ghost Patr
   The scratchpad is temporary.
 
 ## Suggested first message in the new chat
-"Continue from HANDOFF.md v15. Before anything else:
-1. Run `git status`, `git log --oneline -20` and `git ls-remote --heads origin` fresh. The live tree is on `fix/149-zone-shapes`: 149's two commits and the HANDOFF v15 commit on `main`'s `fde2ec5`. Tell me whether it's pushed. Change nothing in the live repo: you prepare an `.mbox` file in a clone, and I run `git am` and the pushes. Don't prune (keep `origin/claude/repo-review-r1fviz`).
-2. Read "Prompt 133", "Prompt 149", "Prompt 139", "Working methodology" and Open #11, #22, #31, #39, #43 and #44 here.
+"Continue from HANDOFF.md v16. Before anything else:
+1. Run `git status`, `git log --oneline -20` and `git ls-remote --heads origin` fresh. The live tree is on `fix/133-ghost-patrol`: 133's seven commits and the HANDOFF v16 commit on `main`'s `d4db3d7`. Tell me whether it's pushed. Change nothing in the live repo: you prepare an `.mbox` file in a clone, and I run `git am` and the pushes. Don't prune (keep `origin/claude/repo-review-r1fviz`).
+2. Read "Prompt 133", "Prompt 139", "Prompt 147b", "Working methodology" and Open #31, #39, #40, #43, #44 and #45 here.
 3. Check what's running (backend on :8000, `next dev` on :3000, go2rtc on :1984), this PC's network address and the free memory, and don't start, stop or restart my servers.
 
-Then we go on with Prompt 133 (Ghost Patrol), from its STOP 2: `skye-scratch\133\report.md`. Change nothing before I say so. After 133 come 147c (man-down), 151 (an AI uniform check on camera frames), 139b (the calmer dot) and 150 (the collision warning), then 137, 144, 138, 140 and 141. Leave `man_down_minutes` and `backend/encode.py` alone, keep secrets out of all output and addresses, MACs, document IDs, key IDs, AP coordinates and real names out of tracked files, no multi-agent workflows or subagents, and don't use my Chrome without asking; a browser test touches only test devices on an inactive floor."
+Then we go on with Prompt 147c (man-down: the still beacon that got no red, Open #43). Change nothing before I say so. After 147c come 151 (an AI uniform check on camera frames), 139b (the calmer dot) and 150 (the collision warning), then 137, 144 (the movement log; its prompt file needs a refresh first), 138, 140 and 141. Leave `man_down_minutes` and `backend/encode.py` alone, keep secrets out of all output and addresses, MACs, document IDs, key IDs, AP coordinates and real names out of tracked files, no multi-agent workflows or subagents, and don't use my Chrome without asking; a browser test touches only test devices on an inactive floor."
