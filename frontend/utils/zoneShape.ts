@@ -33,6 +33,20 @@ export function isFlat(points: Pt[]): boolean {
   return length === 0 || points.every((p) => Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) < 0.05 * length);
 }
 
+/** The order to draw zones in. The API lists them smallest first, and the first
+ *  that holds a position names it (smallest_first() in backend/models/zone.py).
+ *  Drawn last, the smallest is on top, so the map shows the zone that's named. */
+export function drawOrder<T>(zones: T[]): T[] {
+  return [...zones].reverse();
+}
+
+/** The zones shown, in the order the API lists them. One it didn't list yet (just
+ *  saved) stays first; one it lists that isn't shown (just deleted) stays out. */
+export function inOrderOf<T extends { id: string }>(shown: T[], listed: { id: string }[]): T[] {
+  const at = new Map(listed.map((z, k) => [z.id, k]));
+  return [...shown].sort((a, b) => (at.get(a.id) ?? -1) - (at.get(b.id) ?? -1));
+}
+
 /** The corners as fractions of the zone's own box. */
 export function inBox(box: Box, points: Pt[]): Pt[] {
   const w = box.x_max - box.x_min || 1;

@@ -16,7 +16,7 @@ import ApIcon, { apStatusColor } from "./ApIcon";
 import { CctvMarker, cctvStatusColor } from "./CctvIcon";
 import { subscribeToAPs, subscribeToCCTVs, type APRecord, type CCTVRecord } from "@/services/floorService";
 import { approximateLine, beaconsUnderCursor, markerPixel } from "@/utils/workerHover";
-import { cornersOf } from "@/utils/zoneShape";
+import { cornersOf, drawOrder } from "@/utils/zoneShape";
 
 interface Props {
   positions: PositionRecord[];
@@ -288,8 +288,8 @@ export default function FloorMap({ positions, buildingId, activeFloor }: Props) 
           className="absolute pointer-events-none"
           style={{ left: imageRect.x, top: imageRect.y, width: imageRect.w, height: imageRect.h }}
         >
-          {/* Zone overlays */}
-          {showZones && naturalSize && scale && zones.map((zone) => {
+          {/* Zone overlays, the smallest on top: the one that names a position there */}
+          {showZones && naturalSize && scale && drawOrder(zones).map((zone) => {
             const box: CSSProperties = {
               position: "absolute",
               left: `${toPct(zone.x_min, "x")}%`,

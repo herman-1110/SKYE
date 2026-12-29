@@ -3,11 +3,11 @@ import { useRef, useState, useCallback } from "react";
 import { useZones } from "@/hooks/useZones";
 import { PolygonDraftHint, PolygonDraftPreview, usePolygonDraft } from "./PolygonDraft";
 import ZoneShape from "./ZoneShape";
-import { createZone, deleteZone, aiDetectZones } from "@/services/zoneService";
+import { createZone, deleteZone, getZones, aiDetectZones } from "@/services/zoneService";
 import { toast } from "@/store/toastStore";
 import type { FloorRecord } from "@/types/floor";
 import type { ZoneRecord } from "@/types/zone";
-import { cornersOf, isFlat, labelSpot, outlineOf } from "@/utils/zoneShape";
+import { cornersOf, drawOrder, inOrderOf, isFlat, labelSpot, outlineOf } from "@/utils/zoneShape";
 
 const COLOR_PRESETS = [
   { label: "High Risk",     value: "#ef444433", swatch: "#ef4444" },
@@ -227,13 +227,20 @@ export default function ZoneEditor({ buildingId, floor, isAdmin, onClose }: Prop
   };
 
   // ── saved zone handlers ───────────────────────────────────────────────────
+  // Shows zones just saved: on top at once, then in the API's order, which
+  // decides the one on top where zones overlap (drawOrder).
+  const showSaved = (...saved: ZoneRecord[]) => {
+    setZones((z) => [...saved, ...z]);
+    getZones(buildingId, floor.id).then((listed) => setZones((z) => inOrderOf(z, listed))).catch(() => { /* in order when reopened */ });
+  };
+
   const handleSave = async (name: string, color: string, isHighRisk: boolean) => {
     if (!pendingMetres) return;
     setSavingZone(true);
     const risk_level: ZoneRecord["risk_level"] = isHighRisk ? "high" : "moderate";
     try {
       const zone = await createZone(buildingId, floor.id, { name, color, is_high_risk: isHighRisk, risk_level, ...pendingMetres });
-      setZones((z) => [...z, zone]);
+      showSaved(zone);
       setPendingMetres(null);
       toast.success(`Zone "${name}" saved`);
     } catch {
@@ -305,7 +312,7 @@ export default function ZoneEditor({ buildingId, floor, isAdmin, onClose }: Prop
     try {
       const { _key, ...data } = suggestion;
       const zone = await createZone(buildingId, floor.id, data);
-      setZones((z) => [...z, zone]);
+      showSaved(zone);
       setPendingZones((p) => p.filter((z) => z._key !== suggestion._key));
       if (selectedKey === suggestion._key) setSelectedKey(null);
       toast.success(`Zone "${suggestion.name}" saved`);
@@ -316,19 +323,18 @@ export default function ZoneEditor({ buildingId, floor, isAdmin, onClose }: Prop
 
   const handleSaveAllPending = async () => {
     setSavingPending(true);
-    let saved = 0;
+    const saved: ZoneRecord[] = [];
     for (const s of pendingZones) {
       try {
         const { _key, ...data } = s;
-        const zone = await createZone(buildingId, floor.id, data);
-        setZones((z) => [...z, zone]);
-        saved++;
+        saved.push(await createZone(buildingId, floor.id, data));
       } catch { /* skip */ }
     }
+    if (saved.length > 0) showSaved(...saved);
     setPendingZones([]);
     setSelectedKey(null);
     setSavingPending(false);
-    toast.success(`${saved} zone${saved !== 1 ? "s" : ""} saved`);
+    toast.success(`${saved.length} zone${saved.length !== 1 ? "s" : ""} saved`);
   };
 
   const commitPendingName = (key: string) => {
@@ -445,8 +451,8 @@ export default function ZoneEditor({ buildingId, floor, isAdmin, onClose }: Prop
           draggable={false}
         />
 
-        {/* Saved zones */}
-        {showZones && naturalSize && zones.map((zone) => {
+        {/* Saved zones, the smallest on top: the one that names a position there */}
+        {showZones && naturalSize && drawOrder(zones).map((zone) => {
           // As drawn (Prompt 149): the outline inside its box, the name and the
           // delete button at a spot inside it. A zone without corners is its box.
           const corners = cornersOf(zone);

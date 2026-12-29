@@ -2,7 +2,7 @@ from typing import Any, Dict, List, Optional
 
 from firebase_admin import firestore
 
-from models.zone import ZoneRecord
+from models.zone import ZoneRecord, smallest_first
 
 
 class ZoneRepository:
@@ -31,15 +31,19 @@ class ZoneRepository:
         return zone
 
     def get_all(self, building_id: str, floor_id: str) -> List[ZoneRecord]:
+        """The floor's zones, smallest first: whoever looks for the zone a
+        position is in takes the first that holds it."""
         docs = self._col(building_id, floor_id).stream()
         results = []
         for doc in docs:
             data = doc.to_dict()
             try:
-                results.append(ZoneRecord(**data))
-            except TypeError:
+                zone = ZoneRecord(**data)
+                zone.area   # raises when a bound or a corner isn't a number
+                results.append(zone)
+            except (KeyError, TypeError):
                 pass
-        return results
+        return smallest_first(results)
 
     def update(
         self,

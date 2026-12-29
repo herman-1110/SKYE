@@ -141,7 +141,7 @@ The browser never writes RTDB or Firestore: it streams live data from Firebase a
   - State `[x, y, vx, vy]`, constant velocity.
   - A measurement more than 8 m from the current estimate is rejected (predict only). The third rejection in a row resets the filter and starts it again from that measurement.
 - **Collision prediction**: `predict_ahead(COLLISION_ALERT_SECONDS)` (configurable, default 3 s) projects the state at constant velocity into `predicted_x/y`. The collision check (§3.2) measures the distance between a worker's and a forklift's projected points.
-- **Output**: `pixel_x/y` = metres × `scale_pixels_per_meter`. `zone` is the name of the first zone that contains the point (`ZoneRecord.contains()`, §3.5), else `"unknown"`. The record is written to RTDB `/positions/{key}` (§7).
+- **Output**: `pixel_x/y` = metres × `scale_pixels_per_meter`. `zone` is the name of the smallest zone that contains the point (`ZoneRecord.contains()` and `smallest_first()`, §3.5), else `"unknown"`. The record is written to RTDB `/positions/{key}` (§7).
 - **<3-AP fallback** (`ProximityService`, `backend/services/proximity_service.py`): the beacon is anchored at the AP that hears it strongest. `x/y` are that AP's own coordinates, `radius_m` is the LDPL distance from its RSSI, `is_approximate` is true, and `zone` is `"unknown"`.
   - There's no Kalman smoothing, prediction or pixel position, so approximate positions take no part in the collision check or the patrol tracker. Man-down times them separately (§3.2).
   - Nothing is written when even the strongest AP hears the beacon below `PROXIMITY_RSSI_FLOOR` (configurable, default −90 dBm). Nothing is written either while the person's last exact solve is younger than `POSITION_EXACT_HOLD_SECONDS` (the hold, §3.7).
@@ -315,7 +315,7 @@ a beacon's fresh readings ─► their APs' floors ─► one floor (the stronge
 - **Zones** (drawing and editing are in §3.13): a zone keeps the outline drawn, 3 to 200 corners in metres (`points`), with the box around it (`x_min`, `x_max`, `y_min`, `y_max`), a name, a colour, `is_high_risk` and a separate `risk_level` (`high`, `moderate` or `low`).
   - **Inside** means inside the outline, its edges included (`ZoneRecord.contains()`). An outline that crosses itself follows the even-odd rule, in positioning and on both maps: a part it goes round twice, like the middle of a five-pointed star, is outside. Corners all within 5 cm of one line enclose next to nothing and are refused.
   - **A zone without `points` is its box:** AI-detected zones, and zones saved before Prompt 149 until they're drawn again.
-  - **Overlapping zones:** an exact position gets one name, from the first zone that holds it (§3.1) in document-ID order, so which one wins is steady but arbitrary. The maps draw later ones on top.
+  - **Overlapping zones:** the smallest by area wins, everywhere: it names an exact position (§3.1), and both maps draw it on top. The area is the outline's own, not its box's. Areas within 0.01 m² count as equal; of those the zone created first wins, then the lower ID, so the order never changes by itself. `ZoneRepository.get_all()` lists zones in that order (`smallest_first()` in `models/zone.py`), and the maps draw the list in reverse.
 - **AI zone detection** (`POST …/zones/ai-detect`, calibrated floors only): the backend asks Gemini for named bounding boxes, each with a risk level. It converts them to metres with the floor's scale and returns them as suggestions, always boxes: nothing is saved until an admin confirms them (§5.5).
 - **Deletes** (`FloorService`, §5.2):
   - **AP** (`delete_ap()`), in order: (1) it leaves the floor's `patrol_route`; (2) cameras covering it are unlinked; (3) the AP document is deleted; (4) clean-ups: it leaves a running patrol or events simulation, and its heartbeat is deleted only if no other placement of the MAC remains.
@@ -772,7 +772,7 @@ Paths start with `/buildings/{building_id}/floors/{floor_id}/zones`. Every chang
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | (prefix) | require_auth | The floor's zones, in metres: `points` is the outline, or null for a zone that is its box. |
+| GET | (prefix) | require_auth | The floor's zones, smallest first, in metres: `points` is the outline, or null for a zone that is its box. |
 | POST | (prefix) | require_admin | `{name, color = #3b82f633, is_high_risk = false, risk_level = moderate, x_min, x_max, y_min, y_max, points?}`; `created_by` is the admin. `points` is the outline, 3 to 200 `{x, y}` corners in metres; the box is then worked out from it, whatever box was sent. 422 for fewer corners, or corners all on one line. |
 | PATCH | `/{zone_id}` | require_admin | Changes the fields sent: new `points` set the box, and a box sent without `points` makes the zone that rectangle. An unknown zone answers 500, not 404, as the position updates do (§9b). |
 | DELETE | `/{zone_id}` | require_admin | Deletes the zone. |
@@ -922,7 +922,7 @@ Repositories own the Firebase calls (`firebase_admin.db` for RTDB, `firestore.cl
 | `AlertRepository` | RTDB `/alerts` | save, get, get_all, mark_resolved, acknowledge (patches only the three acknowledgement fields), delete |
 | `APRepository` | Firestore `buildings/{b}/floors/{f}/access_points` | save, get_all, get_by_mac_global and get_all_placed (collection group), update_coordinates, update_position, rename, delete (returns the MAC) |
 | `CCTVRepository` | Firestore `…/floors/{f}/cctvs`; RTDB `/cctv_heartbeats` | save, get_all, get_by_id, get_all_global (collection group), update_fields, update_position, delete; update_heartbeat (the single heartbeat writer outside the simulators: a partial update that skips `None` values and deletes the fields in `remove`), get_all_heartbeats, get_heartbeat, delete_cctv_heartbeat |
-| `ZoneRepository` | Firestore `…/floors/{f}/zones` | save (without a `points` field when the zone is its box), get_all (skips malformed docs), update (returns the updated zone), delete |
+| `ZoneRepository` | Firestore `…/floors/{f}/zones` | save (without a `points` field when the zone is its box), get_all (smallest first, §3.5; skips malformed docs), update (returns the updated zone), delete |
 | `BuildingRepository` | Firestore `buildings` | create, get_all (newest first), get_by_id, update, delete |
 | `FloorRepository` | Firestore `buildings/{b}/floors` | save, get_all (by floor_number), get_by_id, get_active(building_id), get_any_active (one active floor across all buildings; used by the simulators and as the `/telemetry` path's fallback), get_all_active and get_every_floor (collection group), update_scale (the scale, the calibration and the rescaled zone bounds and corners in one batch), set_active (this floor only), deactivate, update, delete, update_patrol_config, update_patrol_route |
 | `PatrolLogRepository` | Firestore `patrol_logs` | save, get, get_by_shift, get_by_guard, get_by_shift_and_guard, get_reportable_shifts |
@@ -1047,7 +1047,7 @@ A few Firebase calls sit outside the repositories: the heartbeat writes in `/tel
 | `simulationService` | — | `/simulation/start`, `stop`, `status` (only `SimulationControls` uses it) |
 | `patrolLogService` | `patrol_logs`, unbounded | — (no callers) |
 
-Utilities: `authCheck` (the account-read deadline and its messages), `passwordUtils` (the register page's strength levels), `macUtils` (MAC checks), `pdfRasterise` (a PDF's pages to images, with `pdfjs-dist`), `zoneShape` (a zone's outline and where its name goes), and `cameraFacing`, `wallGuides` and `patrolLogOrder` for the camera, Floor Plans and patrol views.
+Utilities: `authCheck` (the account-read deadline and its messages), `passwordUtils` (the register page's strength levels), `macUtils` (MAC checks), `pdfRasterise` (a PDF's pages to images, with `pdfjs-dist`), `zoneShape` (a zone's outline, where its name goes and the order zones are drawn in), and `cameraFacing`, `wallGuides` and `patrolLogOrder` for the camera, Floor Plans and patrol views.
 
 ---
 
@@ -1107,7 +1107,7 @@ PositioningService.compute_position()          [§3.1; three or more readings]
   3. least_squares_position(): weighted, bounded to the floor (scipy "trf")
   4. KalmanService: reset after 10 s without an accepted fix; update behind an 8 m gate
   5. clamp to the floor; predict_ahead(COLLISION_ALERT_SECONDS) → predicted_x/y
-  6. pixel_x/y = metres × scale_pixels_per_meter; zone = first zone containing it (its outline, or its box without one)
+  6. pixel_x/y = metres × scale_pixels_per_meter; zone = smallest zone containing it (its outline, or its box without one)
   7. RTDB /positions/{reporter_mac, ':' → '_'} ← PositionRecord (heard_by, is_approximate = false)
         ↓
 SafetyService.run_all_checks(position)          [§3.2, §3.3]

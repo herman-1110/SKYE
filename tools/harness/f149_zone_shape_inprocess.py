@@ -21,8 +21,8 @@ created through the API, and a zone saved the old way, without corners.
      -> 422 on POST and PATCH, and nothing changes; a 10 cm strip and a bow-tie
      are fine. A stored outline with fewer than 3 corners is its box
  10  overlapping zones: a zone in an L's notch gets its own name there, and
-     where two outlines overlap, the first in the stored order names it, in
-     positioning and zone_utils alike
+     where two outlines overlap, the first the API lists names it, in
+     positioning and zone_utils alike (which one that is: f149b_zone_overlap)
  11  AI detection, with the model's reply faked: a suggestion has no corners even
      when the reply adds some, and saved as the editor sends it, it's its box,
      in a document with the same fields as before 149
@@ -230,7 +230,7 @@ def main() -> int:
     order = [z["name"] for z in client.get(base, headers=ADMIN).json()]
     shared = {(4, 2): ("Ell", "Across"), (4.9, 4.5): ("Notch", "Across")}
     named = {p: (zone_at(*p), zone_utils.coordinate_to_zone(*p, B1, F1)) for p in shared}
-    check(10, "where two overlap, the first stored names it, both ways of asking", all(named[p] == (min(two, key=order.index),) * 2 for p, two in shared.items()), f"stored {order}: {named}")
+    check(10, "where two overlap, the first listed names it, both ways of asking", all(named[p] == (min(two, key=order.index),) * 2 for p, two in shared.items()), f"listed {order}: {named}")
 
     # 11
     import io
