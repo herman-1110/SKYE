@@ -24,7 +24,10 @@ class ZoneRepository:
         )
 
     def save(self, building_id: str, floor_id: str, zone: ZoneRecord) -> ZoneRecord:
-        self._col(building_id, floor_id).document(zone.id).set(zone.__dict__)
+        # A zone that is its box gets no points field, as before Prompt 149:
+        # a backend from before skips a document that has one.
+        data = {k: v for k, v in zone.__dict__.items() if k != "points" or v}
+        self._col(building_id, floor_id).document(zone.id).set(data)
         return zone
 
     def get_all(self, building_id: str, floor_id: str) -> List[ZoneRecord]:

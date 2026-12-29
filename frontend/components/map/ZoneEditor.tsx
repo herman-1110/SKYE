@@ -2,10 +2,12 @@
 import { useRef, useState, useCallback } from "react";
 import { useZones } from "@/hooks/useZones";
 import { PolygonDraftHint, PolygonDraftPreview, usePolygonDraft } from "./PolygonDraft";
+import ZoneShape from "./ZoneShape";
 import { createZone, deleteZone, aiDetectZones } from "@/services/zoneService";
 import { toast } from "@/store/toastStore";
 import type { FloorRecord } from "@/types/floor";
 import type { ZoneRecord } from "@/types/zone";
+import { cornersOf, isFlat, labelSpot, outlineOf } from "@/utils/zoneShape";
 
 const COLOR_PRESETS = [
   { label: "High Risk",     value: "#ef444433", swatch: "#ef4444" },
@@ -15,11 +17,6 @@ const COLOR_PRESETS = [
 ];
 
 function colorSolid(hex8: string): string { return hex8.slice(0, 7); }
-
-// A zone is stored as a rectangle: the box around the corners drawn, shown
-// dashed while the form is open. Said while drawing and in the form (Prompt
-// 148, D6), until zones keep their drawn shape.
-const ZONE_SHAPE_NOTE = "The zone is saved as the rectangle around its corners";
 
 const RISK_LABELS: Record<string, { label: string; bg: string; text: string }> = {
   high:     { label: "High Risk",     bg: "#fca5a5", text: "#7f1d1d" },
@@ -64,7 +61,6 @@ function ZoneForm({ onSave, onCancel, saving }: {
   return (
     <div className="bento-card space-y-3">
       <p className="font-mono text-[10px] text-s-muted tracking-widest uppercase">New Zone</p>
-      <p className="text-xs text-s-muted">Saved as the dashed rectangle around the corners you placed, not their exact outline.</p>
       <input autoFocus type="text" placeholder='e.g. "Loading Bay"' value={name} onChange={(e) => setName(e.target.value)} className="w-full bg-s-elevated border border-s-border rounded-lg px-3 py-2 text-sm text-s-text placeholder:text-s-muted focus:outline-none focus:border-s-accent transition-colors" />
       <div className="flex gap-2 flex-wrap">
         {COLOR_PRESETS.map((p) => (
@@ -110,7 +106,7 @@ export default function ZoneEditor({ buildingId, floor, isAdmin, onClose }: Prop
   const draft    = usePolygonDraft<Pt>();
   const polyPts  = draft.points;
   const mousePos = draft.cursor;
-  const [pendingMetres, setPendingMetres] = useState<{ x_min: number; x_max: number; y_min: number; y_max: number } | null>(null);
+  const [pendingMetres, setPendingMetres] = useState<ReturnType<typeof outlineOf> | null>(null);
 
   // Saved zone management
   const [savingZone, setSavingZone]         = useState(false);
@@ -179,16 +175,14 @@ export default function ZoneEditor({ buildingId, floor, isAdmin, onClose }: Prop
   const handleRightClick = (e: React.MouseEvent) => {
     e.preventDefault();
     if (!drawMode) return;
+    // Nothing would be inside (a corner clicked twice, say): the corners stay, to add to.
+    if (polyPts.length >= 3 && isFlat(outlineOf(polyPts).points)) {
+      toast.error("These corners are all on one line. Add one off the line, or press Esc to start again.");
+      return;
+    }
     const pts = draft.close();   // null below 3 points; otherwise the points, and the draft is cleared
     if (!pts) return;
-    const xs = pts.map((p) => p.x);
-    const ys = pts.map((p) => p.y);
-    setPendingMetres({
-      x_min: Math.round(Math.min(...xs) * 100) / 100,
-      x_max: Math.round(Math.max(...xs) * 100) / 100,
-      y_min: Math.round(Math.min(...ys) * 100) / 100,
-      y_max: Math.round(Math.max(...ys) * 100) / 100,
-    });
+    setPendingMetres(outlineOf(pts));   // saved as drawn (Prompt 149)
     setDrawMode(false);
   };
 
@@ -452,18 +446,25 @@ export default function ZoneEditor({ buildingId, floor, isAdmin, onClose }: Prop
         />
 
         {/* Saved zones */}
-        {showZones && naturalSize && zones.map((zone) => (
-          <div key={zone.id} className="absolute group" style={{ left: `${toPct(zone.x_min, "x")}%`, top: `${toPct(zone.y_min, "y")}%`, width: `${toPct(zone.x_max - zone.x_min, "x")}%`, height: `${toPct(zone.y_max - zone.y_min, "y")}%`, backgroundColor: zone.color, border: `1px solid ${colorSolid(zone.color)}66`, borderRadius: 4, pointerEvents: drawMode ? "none" : "auto" }}>
-            <div className="absolute inset-0 flex items-center justify-center p-1 pointer-events-none">
+        {showZones && naturalSize && zones.map((zone) => {
+          // As drawn (Prompt 149): the outline inside its box, the name and the
+          // delete button at a spot inside it. A zone without corners is its box.
+          const corners = cornersOf(zone);
+          const spot = corners ? labelSpot(zone, corners) : null;
+          return (
+          <div key={zone.id} className="absolute group" style={{ left: `${toPct(zone.x_min, "x")}%`, top: `${toPct(zone.y_min, "y")}%`, width: `${toPct(zone.x_max - zone.x_min, "x")}%`, height: `${toPct(zone.y_max - zone.y_min, "y")}%`, ...(corners ? { pointerEvents: "none" } : { backgroundColor: zone.color, border: `1px solid ${colorSolid(zone.color)}66`, borderRadius: 4, pointerEvents: drawMode ? "none" : "auto" }) }}>
+            {corners && <ZoneShape box={zone} points={corners} fill={zone.color} stroke={`${colorSolid(zone.color)}66`} interactive={!drawMode} />}
+            <div className={spot ? "absolute flex items-center justify-center p-1 pointer-events-none max-w-full" : "absolute inset-0 flex items-center justify-center p-1 pointer-events-none"} style={spot ? { left: `${spot.x * 100}%`, top: `${spot.y * 100}%`, transform: "translate(-50%, -50%)" } : undefined}>
               <span className="font-mono text-[10px] font-bold text-center leading-tight truncate max-w-full" style={{ color: colorSolid(zone.color), textShadow: "0 1px 2px rgba(0,0,0,0.5)" }}>{zone.is_high_risk && "⚠ "}{zone.name}</span>
             </div>
             {isAdmin && (
-              <button onClick={(e) => { e.stopPropagation(); handleDelete(zone.id); }} disabled={deletingId === zone.id} className="absolute top-1 right-1 h-5 w-5 rounded-full bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-s-danger/80 disabled:opacity-40">
+              <button onClick={(e) => { e.stopPropagation(); handleDelete(zone.id); }} disabled={deletingId === zone.id} className={`absolute ${spot ? "" : "top-1 right-1"} h-5 w-5 rounded-full bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-s-danger/80 disabled:opacity-40`} style={spot ? { left: `${spot.x * 100}%`, top: `${spot.y * 100}%`, transform: "translate(-50%, 8px)", pointerEvents: drawMode ? "none" : "auto" } : undefined}>
                 {deletingId === zone.id ? <span className="h-2.5 w-2.5 rounded-full border border-white border-t-transparent animate-spin" /> : <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>}
               </button>
             )}
           </div>
-        ))}
+          );
+        })}
 
         {/* Pending AI zones — dashed border, drag/resize/rename */}
         {naturalSize && pendingZones.map((zone) => {
@@ -523,9 +524,11 @@ export default function ZoneEditor({ buildingId, floor, isAdmin, onClose }: Prop
           );
         })}
 
-        {/* Pending bounding box preview while ZoneForm is open */}
+        {/* The outline drawn, dashed, while ZoneForm is open */}
         {pendingMetres && naturalSize && (
-          <div className="absolute pointer-events-none" style={{ left: `${toPct(pendingMetres.x_min, "x")}%`, top: `${toPct(pendingMetres.y_min, "y")}%`, width: `${toPct(pendingMetres.x_max - pendingMetres.x_min, "x")}%`, height: `${toPct(pendingMetres.y_max - pendingMetres.y_min, "y")}%`, border: "2px dashed var(--accent)", borderRadius: 4, backgroundColor: "rgba(245,158,11,0.08)" }} />
+          <div className="absolute pointer-events-none" style={{ left: `${toPct(pendingMetres.x_min, "x")}%`, top: `${toPct(pendingMetres.y_min, "y")}%`, width: `${toPct(pendingMetres.x_max - pendingMetres.x_min, "x")}%`, height: `${toPct(pendingMetres.y_max - pendingMetres.y_min, "y")}%` }}>
+            <ZoneShape box={pendingMetres} points={pendingMetres.points} fill="rgba(245,158,11,0.08)" stroke="var(--accent)" strokeWidth={2} dashed interactive={false} />
+          </div>
         )}
 
         {/* Polygon drawing: lines, closing ghost, cursor line and point markers (shared with the walls) */}
@@ -534,7 +537,7 @@ export default function ZoneEditor({ buildingId, floor, isAdmin, onClose }: Prop
         )}
 
         {/* Draw-mode hints */}
-        {drawMode && <PolygonDraftHint count={polyPts.length} note={ZONE_SHAPE_NOTE} />}
+        {drawMode && <PolygonDraftHint count={polyPts.length} />}
       </div>
 
       {pendingMetres && (

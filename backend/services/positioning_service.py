@@ -155,7 +155,7 @@ class PositioningService:
 
     def _lookup_zone(self, ctx: _FloorContext, x: float, y: float) -> str:
         for zone in ctx.zones:
-            if zone.x_min <= x <= zone.x_max and zone.y_min <= y <= zone.y_max:
+            if zone.contains(x, y):
                 return zone.name
         return "unknown"
 

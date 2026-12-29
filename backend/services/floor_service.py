@@ -85,21 +85,24 @@ class FloorService:
         point off the image, A equal to B, a distance outside (0, 10000] m, or
         a calibration missing a part.
 
-        Zones are stored in metres, so each one's bounds are multiplied by
-        old ÷ new px/m to keep it where it's drawn on the image. A first
-        calibration (no old scale) leaves zones alone. APs are re-derived from
-        their image fractions, as before."""
+        Zones are stored in metres, so each one's bounds and corners are
+        multiplied by old ÷ new px/m to keep it where it's drawn on the image.
+        A first calibration (no old scale) leaves zones alone. APs are
+        re-derived from their image fractions, as before."""
         if scale <= 0:
             raise ValueError("scale_pixels_per_meter must be positive")
         stored = self._checked_calibration(calibration) if calibration is not None else None
         floor = floor_repository.get_by_id(building_id, floor_id)
         old = floor.scale_pixels_per_meter if floor else None
-        zone_bounds: Dict[str, Dict[str, float]] = {}
+        zone_bounds: Dict[str, Dict[str, Any]] = {}
         if old and old > 0 and old != scale:
             ratio = old / scale
             for zone in zone_repository.get_all(building_id, floor_id):
                 zone_bounds[zone.id] = {k: round(getattr(zone, k) * ratio, 4)
                                         for k in ("x_min", "x_max", "y_min", "y_max")}
+                if zone.points:
+                    zone_bounds[zone.id]["points"] = [
+                        {"x": round(p["x"] * ratio, 4), "y": round(p["y"] * ratio, 4)} for p in zone.points]
         floor_repository.update_scale(building_id, floor_id, scale, stored, zone_bounds)
         positioning_service.invalidate_scale_cache()
         self._recalculate_ap_coordinates(building_id, floor_id, scale)

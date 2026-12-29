@@ -16,7 +16,7 @@ def coordinate_to_zone(
 
     zones: list[ZoneRecord] = zone_repository.get_all(building_id, floor_id)
     for zone in zones:
-        if zone.x_min <= x <= zone.x_max and zone.y_min <= y <= zone.y_max:
+        if zone.contains(x, y):
             return zone.name
 
     return "unknown"
@@ -34,7 +34,7 @@ def is_high_risk_zone(
 
     zones: list[ZoneRecord] = zone_repository.get_all(building_id, floor_id)
     for zone in zones:
-        if zone.x_min <= x <= zone.x_max and zone.y_min <= y <= zone.y_max:
+        if zone.contains(x, y):
             return zone.is_high_risk
 
     return False

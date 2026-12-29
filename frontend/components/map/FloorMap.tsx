@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { PositionRecord } from "@/types/position";
 import type { FloorRecord } from "@/types/floor";
@@ -8,6 +8,7 @@ import { apStatus, useAPHeartbeats } from "@/hooks/useAPHeartbeats";
 import { cctvStatus, useCCTVHeartbeats } from "@/hooks/useCCTVHeartbeats";
 import { useDashboardStore } from "@/store/dashboardStore";
 import WorkerMarker from "./WorkerMarker";
+import ZoneShape from "./ZoneShape";
 import PatrolRouteOverlay from "./PatrolRouteOverlay";
 import CameraPanel from "./CameraPanel";
 import CameraCone from "./CameraCone";
@@ -15,6 +16,7 @@ import ApIcon, { apStatusColor } from "./ApIcon";
 import { CctvMarker, cctvStatusColor } from "./CctvIcon";
 import { subscribeToAPs, subscribeToCCTVs, type APRecord, type CCTVRecord } from "@/services/floorService";
 import { approximateLine, beaconsUnderCursor, markerPixel } from "@/utils/workerHover";
+import { cornersOf } from "@/utils/zoneShape";
 
 interface Props {
   positions: PositionRecord[];
@@ -287,24 +289,25 @@ export default function FloorMap({ positions, buildingId, activeFloor }: Props) 
           style={{ left: imageRect.x, top: imageRect.y, width: imageRect.w, height: imageRect.h }}
         >
           {/* Zone overlays */}
-          {showZones && naturalSize && scale && zones.map((zone) => (
-            <div
-              key={zone.id}
-              style={{
-                position: "absolute",
-                left: `${toPct(zone.x_min, "x")}%`,
-                top: `${toPct(zone.y_min, "y")}%`,
-                width: `${toPct(zone.x_max - zone.x_min, "x")}%`,
-                height: `${toPct(zone.y_max - zone.y_min, "y")}%`,
-                backgroundColor: zone.color,
-                pointerEvents: "auto",
-                cursor: "default",
-              }}
-              onMouseEnter={(e) => { setHoveredZone(`${zone.name}${zone.is_high_risk ? " ⚠" : ""}`); setTooltipPos({ x: e.clientX, y: e.clientY }); }}
-              onMouseMove={(e) => setTooltipPos({ x: e.clientX, y: e.clientY })}
-              onMouseLeave={() => setHoveredZone(null)}
-            />
-          ))}
+          {showZones && naturalSize && scale && zones.map((zone) => {
+            const box: CSSProperties = {
+              position: "absolute",
+              left: `${toPct(zone.x_min, "x")}%`,
+              top: `${toPct(zone.y_min, "y")}%`,
+              width: `${toPct(zone.x_max - zone.x_min, "x")}%`,
+              height: `${toPct(zone.y_max - zone.y_min, "y")}%`,
+            };
+            const hover = {
+              onMouseEnter: (e: React.MouseEvent) => { setHoveredZone(`${zone.name}${zone.is_high_risk ? " ⚠" : ""}`); setTooltipPos({ x: e.clientX, y: e.clientY }); },
+              onMouseMove: (e: React.MouseEvent) => setTooltipPos({ x: e.clientX, y: e.clientY }),
+              onMouseLeave: () => setHoveredZone(null),
+            };
+            // As drawn (Prompt 149); a zone without corners is its box.
+            const corners = cornersOf(zone);
+            return corners
+              ? <div key={zone.id} style={{ ...box, pointerEvents: "none" }}><ZoneShape box={zone} points={corners} fill={zone.color} {...hover} /></div>
+              : <div key={zone.id} style={{ ...box, backgroundColor: zone.color, pointerEvents: "auto", cursor: "default" }} {...hover} />;
+          })}
 
           {/* AP markers, coloured by status (Prompt 142, D2) */}
           {aps.map((ap) => {

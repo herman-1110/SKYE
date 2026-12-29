@@ -9,6 +9,9 @@ export interface ZoneRecord {
   x_max: number;
   y_min: number;
   y_max: number;
+  /** The outline as drawn, in metres; the box above is its bounds. Absent or
+   *  null: the zone is the box (AI zones, and zones saved before Prompt 149). */
+  points?: { x: number; y: number }[] | null;
   created_at: string;
   created_by: string;
 }

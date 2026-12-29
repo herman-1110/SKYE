@@ -104,7 +104,7 @@ class FloorRepository:
         floor_id: str,
         scale: float,
         calibration: Optional[Dict[str, Any]] = None,
-        zone_bounds: Optional[Dict[str, Dict[str, float]]] = None,
+        zone_bounds: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> None:
         """Set the scale and the stored calibration (None clears it), and give
         each zone in zone_bounds its new metres, in one batch: a failure leaves

@@ -141,7 +141,7 @@ The browser never writes RTDB or Firestore: it streams live data from Firebase a
   - State `[x, y, vx, vy]`, constant velocity.
   - A measurement more than 8 m from the current estimate is rejected (predict only). The third rejection in a row resets the filter and starts it again from that measurement.
 - **Collision prediction**: `predict_ahead(COLLISION_ALERT_SECONDS)` (configurable, default 3 s) projects the state at constant velocity into `predicted_x/y`. The collision check (§3.2) measures the distance between a worker's and a forklift's projected points.
-- **Output**: `pixel_x/y` = metres × `scale_pixels_per_meter`. `zone` is the name of the first zone whose rectangle contains the point, else `"unknown"`. The record is written to RTDB `/positions/{key}` (§7).
+- **Output**: `pixel_x/y` = metres × `scale_pixels_per_meter`. `zone` is the name of the first zone that contains the point (`ZoneRecord.contains()`, §3.5), else `"unknown"`. The record is written to RTDB `/positions/{key}` (§7).
 - **<3-AP fallback** (`ProximityService`, `backend/services/proximity_service.py`): the beacon is anchored at the AP that hears it strongest. `x/y` are that AP's own coordinates, `radius_m` is the LDPL distance from its RSSI, `is_approximate` is true, and `zone` is `"unknown"`.
   - There's no Kalman smoothing, prediction or pixel position, so approximate positions take no part in the collision check or the patrol tracker. Man-down times them separately (§3.2).
   - Nothing is written when even the strongest AP hears the beacon below `PROXIMITY_RSSI_FLOOR` (configurable, default −90 dBm). Nothing is written either while the person's last exact solve is younger than `POSITION_EXACT_HOLD_SECONDS` (the hold, §3.7).
@@ -290,12 +290,12 @@ buildings/{building_id}          BuildingRecord
  └─ floors/{floor_id}            FloorRecord
      ├─ access_points/{ap_id}     AccessPoint
      ├─ cctvs/{cctv_id}           CCTV (§3.12)
-     └─ zones/{zone_id}           ZoneRecord: a rectangle in metres
+     └─ zones/{zone_id}           ZoneRecord: an outline in metres with its box, or just a box
 ```
 
 - **Reads and writes:** records change only through the backend routes: reads are `require_auth`, every mutation is `require_admin` (admin or owner). The exception is the plan image, which the browser uploads to and deletes from Firebase Storage itself; the repository's Storage rules allow that only for an approved admin or owner.
 - **Floor plan upload:** PNG, JPG or WEBP up to 10 MB, or a PDF whose pages are rasterised to PNG in the browser (`utils/pdfRasterise.ts`), each page becoming its own floor (§8). A new floor is inactive and uncalibrated. No route swaps a floor's image: a new plan is a new, uncalibrated floor.
-- **Calibration** (`CalibrationTool`, `FloorService.update_scale()`): two points on the plan and the real distance between them give px/m. `PATCH …/scale` stores the scale and, when sent, the two points and the distance as `calibration`. When the scale changes, every zone's bounds are multiplied by old ÷ new px/m, so zones stay where they were drawn, and every AP's `x_m` / `y_m` is re-derived from its image fractions (§3.1).
+- **Calibration** (`CalibrationTool`, `FloorService.update_scale()`): two points on the plan and the real distance between them give px/m. `PATCH …/scale` stores the scale and, when sent, the two points and the distance as `calibration`. When the scale changes, every zone's bounds and corners are multiplied by old ÷ new px/m, so zones stay where they were drawn, and every AP's `x_m` / `y_m` is re-derived from its image fractions (§3.1).
 - **AP placement** (`FloorService.create_ap()` / `move_ap()`):
   - A MAC can be placed once per floor.
   - Metres are always derived on the server by `derive_ap_metres()`. Metres sent by a client are ignored.
@@ -312,8 +312,11 @@ a beacon's fresh readings ─► their APs' floors ─► one floor (the stronge
                                                   └─► that floor's positioning context: scale, zones, bounds
 ```
 
-- **Zones** (drawing and editing are in §3.13): axis-aligned rectangles in metres with a name, a colour, `is_high_risk` and a separate `risk_level` (`high`, `moderate` or `low`). An exact position is tagged with the first zone whose rectangle holds it (§3.1).
-- **AI zone detection** (`POST …/zones/ai-detect`, calibrated floors only): the backend asks Gemini for named bounding boxes, each with a risk level. It converts them to metres with the floor's scale and returns them as suggestions: nothing is saved until an admin confirms them (§5.5).
+- **Zones** (drawing and editing are in §3.13): a zone keeps the outline drawn, 3 to 200 corners in metres (`points`), with the box around it (`x_min`, `x_max`, `y_min`, `y_max`), a name, a colour, `is_high_risk` and a separate `risk_level` (`high`, `moderate` or `low`).
+  - **Inside** means inside the outline, its edges included (`ZoneRecord.contains()`). An outline that crosses itself follows the even-odd rule, in positioning and on both maps: a part it goes round twice, like the middle of a five-pointed star, is outside. Corners all within 5 cm of one line enclose next to nothing and are refused.
+  - **A zone without `points` is its box:** AI-detected zones, and zones saved before Prompt 149 until they're drawn again.
+  - **Overlapping zones:** an exact position gets one name, from the first zone that holds it (§3.1) in document-ID order, so which one wins is steady but arbitrary. The maps draw later ones on top.
+- **AI zone detection** (`POST …/zones/ai-detect`, calibrated floors only): the backend asks Gemini for named bounding boxes, each with a risk level. It converts them to metres with the floor's scale and returns them as suggestions, always boxes: nothing is saved until an admin confirms them (§5.5).
 - **Deletes** (`FloorService`, §5.2):
   - **AP** (`delete_ap()`), in order: (1) it leaves the floor's `patrol_route`; (2) cameras covering it are unlinked; (3) the AP document is deleted; (4) clean-ups: it leaves a running patrol or events simulation, and its heartbeat is deleted only if no other placement of the MAC remains.
 
@@ -401,7 +404,7 @@ Every `/dashboard/*` page shares one shell (`app/dashboard/layout.tsx`): the `Na
 
 - **Building and floor** (`FloorMapArea`): several floors can be active at once (§3.5), and the map shows one active floor of the selected building. Only positions whose `floor_id` is the shown floor are drawn.
 - **Floor map** (`FloorMap`): the floor-plan image, with overlays placed in fractions of the image:
-  - zones as coloured rectangles, shown or hidden by a ZONES button;
+  - zones as coloured shapes, as they were drawn, shown or hidden by a ZONES button;
   - AP icons and camera markers coloured by heartbeat;
   - a translucent cone for each camera with a saved facing; a click on a camera opens its `CameraPanel` (§3.12);
   - the patrol route as a faint line through its APs while the floor's patrol is enabled (§3.3);
@@ -536,7 +539,7 @@ The Floor Plans tab (`app/dashboard/floor-plans/page.tsx`). Every approved user 
 - **Layout:** the buildings list on the left and the selected building's floor cards on the right. A card shows the thumbnail, the name, an ACTIVE badge, the calibration and the patrol state. Its ⋯ menu holds **Set as Active** or **Deactivate**, Rename, **Calibrate Scale** or **Recalibrate** (§3.5), **Manage Zones**, **Manage Devices**, **Manage Patrol** (§3.3) and Delete Floor.
 - **Activation:** a refused activation (409, §3.5) opens a dialog listing each conflicting active floor, its building and the shared APs, with a Deactivate button per floor. Every deactivation asks first: live tracking, alerts and patrols stop on that floor until it's active again.
 - **Manage Zones** (`ZoneEditor`), on a calibrated floor:
-  - **Add Zone:** click the corners, right-click to close; the outline is saved as its bounding rectangle. Then a name, one of four colour presets and a high-risk checkbox.
+  - **Add Zone:** click the corners, right-click to close; the zone keeps that outline. Corners all on one line aren't accepted: the drawing stays open, to add another. Then a name, one of four colour presets and a high-risk checkbox.
   - **AI Detect** (§3.5): suggestions are drawn dashed. Each can be moved, resized and renamed before it's saved, or discarded.
   - **Saved zones** can be shown or hidden, and deleted. A saved zone can't be edited in the UI.
 - **Manage Devices** (`APCCTVEditor`); Add AP, Add CCTV and Walls stay off until the floor is calibrated:
@@ -743,7 +746,7 @@ Paths start with `/buildings/{building_id}/floors`. Reads use `require_auth` and
 | GET | (prefix) | require_auth | The building's floors, by `floor_number`. |
 | POST | (prefix) | require_admin | `{name?, floor_number = 1, url, storage_path, image_width_px?, image_height_px?}`, sent after the browser has uploaded the plan to Storage (§8). A blank name becomes `Level N`. New floors are inactive. |
 | PATCH | `/{floor_id}` | require_admin | Rename; only `name` is applied. |
-| PATCH | `/{floor_id}/scale` | require_admin | `{scale_pixels_per_meter, calibration?: {a: {x_pct, y_pct}, b: {x_pct, y_pct}, distance_m}}`. Saves the scale with the calibration that produced it (kept for the next Recalibrate; leaving it out clears it), multiplies each zone's bounds by old ÷ new px/m so zones stay where they're drawn, and re-derives every AP's metres. 422 with one sentence for a bad calibration; 400 for a scale of 0 or less. |
+| PATCH | `/{floor_id}/scale` | require_admin | `{scale_pixels_per_meter, calibration?: {a: {x_pct, y_pct}, b: {x_pct, y_pct}, distance_m}}`. Saves the scale with the calibration that produced it (kept for the next Recalibrate; leaving it out clears it), multiplies each zone's bounds and corners by old ÷ new px/m so zones stay where they're drawn, and re-derives every AP's metres. 422 with one sentence for a bad calibration; 400 for a scale of 0 or less. |
 | PATCH | `/{floor_id}/activate` | require_admin | Other active floors stay active. 409 with `{message, conflicts: [{floor_id, floor_name, building_id, building_name, aps: [{name, mac}]}]}` when another active floor holds one of this floor's APs (by MAC); 404 for an unknown floor. |
 | PATCH | `/{floor_id}/deactivate` | require_admin | Deactivates the floor. |
 | PATCH | `/{floor_id}/patrol` | require_admin | `{patrol_enabled, patrol_route: [ap_id, …], patrol_interval_minutes = 10}`. |
@@ -769,9 +772,9 @@ Paths start with `/buildings/{building_id}/floors/{floor_id}/zones`. Every chang
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | (prefix) | require_auth | The floor's zones: axis-aligned rectangles in metres. |
-| POST | (prefix) | require_admin | `{name, color = #3b82f633, is_high_risk = false, risk_level = moderate, x_min, x_max, y_min, y_max}`; `created_by` is the admin. |
-| PATCH | `/{zone_id}` | require_admin | Changes the fields sent; an unknown zone answers 500, not 404, as the position updates do (§9b). |
+| GET | (prefix) | require_auth | The floor's zones, in metres: `points` is the outline, or null for a zone that is its box. |
+| POST | (prefix) | require_admin | `{name, color = #3b82f633, is_high_risk = false, risk_level = moderate, x_min, x_max, y_min, y_max, points?}`; `created_by` is the admin. `points` is the outline, 3 to 200 `{x, y}` corners in metres; the box is then worked out from it, whatever box was sent. 422 for fewer corners, or corners all on one line. |
+| PATCH | `/{zone_id}` | require_admin | Changes the fields sent: new `points` set the box, and a box sent without `points` makes the zone that rectangle. An unknown zone answers 500, not 404, as the position updates do (§9b). |
 | DELETE | `/{zone_id}` | require_admin | Deletes the zone. |
 | POST | `/ai-detect` | require_admin | Gemini vision reads the floor plan and suggests zones (`utils/gemini_zone_detector.py`, with the `LLM_MODEL_NAME` model); 400 on an uncalibrated floor. Nothing is saved: the editor creates the zones it keeps. |
 
@@ -830,7 +833,7 @@ Dataclasses in `backend/models/` (plus `BeaconIdentity` in `config/`); each is s
 | `CCTV` | `…/floors/{f}/cctvs/{id}` | id, floor_id, building_id, name, x_pct, y_pct, created_at, mac, source_type (`ipc`; `nvr` reserved), device_mac, channel, ip (alarms are accepted only from it), checkpoint_ap_id, timezone (read from the camera), facing_deg (0 to under 360, clockwise from the top of the plan), fov_deg (10–360); derived `camera_key` = `ipc:<MAC without colons>:<channel>`, e.g. `ipc:AABBCCDDEE01:1` |
 | `BuildingRecord` | `buildings/{id}` | id, name, description, user_id (creator), created_at |
 | `FloorRecord` | `buildings/{b}/floors/{id}` | id, building_id, name, floor_number, url, storage_path, is_active, uploaded_at, scale_pixels_per_meter, image_width_px, image_height_px, patrol_enabled, patrol_route (ordered AP ids), patrol_interval_minutes (default 10), patrol_proximity_radius_m (filled from `PATROL_PROXIMITY_RADIUS_M` when read, not per-floor data), calibration (`{a: {x_pct, y_pct}, b: {x_pct, y_pct}, distance_m, calibrated_at}` or none) |
-| `ZoneRecord` | `…/floors/{f}/zones/{id}` | id, floor_id, name, color (hex with alpha), is_high_risk, risk_level (`high` / `moderate` / `low`, separate from is_high_risk), x_min, x_max, y_min, y_max (metres, axis-aligned), created_by, created_at |
+| `ZoneRecord` | `…/floors/{f}/zones/{id}` | id, floor_id, name, color (hex with alpha), is_high_risk, risk_level (`high` / `moderate` / `low`, separate from is_high_risk), x_min, x_max, y_min, y_max (metres, axis-aligned), points (the outline, `[{x, y}, …]` in metres, whose bounds the box is; none when the zone is its box), created_by, created_at |
 | `PatrolLogRecord` | `patrol_logs/{log_id}` | log_id, guard_id, checkpoint_id, checkpoint_name, expected_arrival, actual_arrival (none when missed), dwell_time_seconds, min_dwell_required, ble_detected, vigi_detected, compliant, shift_id, cycle_id (one patrol window; empty on simulated and older logs), not_in_window (the window closed before the checkpoint was reached) |
 | `AuditReportRecord` | `audit_reports/{report_id}` | report_id, shift_id, guard_id, generated_at, patrol_summary, alert_summary, rag_examples_used (feedback ids), report_text, model_used (the provider's configured model), report_type (`patrol` / `safety_event`) |
 | `Beacon` | `beacons/{id}` | id (`<uuid in lower case>:<major>:<minor>`), uuid, major, minor, person_id, person_type, label, created_at, updated_at, building_id (an organisational tag, never used to resolve), tx_power (RSSI at 1 m, default −59) |
@@ -852,7 +855,7 @@ Dataclasses in `backend/models/` (plus `BeaconIdentity` in `config/`); each is s
 | `ReportRequest`, `SafetyReportRequest` | `{log_id, guard_id}`; `{person_id, date_str}` (`YYYY-MM-DD`) |
 | `BuildingCreateRequest`, `BuildingUpdateRequest` | name, plus description on create |
 | `FloorCreateRequest`, `FloorUpdateRequest`, `FloorScaleRequest`, `CalibrationRequest` | As in §5.2; the calibration's parts are optional in the schema so that `FloorService` can answer a missing part with one sentence (422) |
-| `ZoneCreateRequest`, `ZoneUpdateRequest` | Rectangle bounds in metres; color default `#3b82f633`, risk_level default `moderate` |
+| `ZoneCreateRequest`, `ZoneUpdateRequest` | The box's bounds in metres, and optionally `points`: 3 to 200 finite corners, not all within 5 cm of one line; color default `#3b82f633`, risk_level default `moderate` |
 | In `floor_routes.py` | `APCreateRequest` (MAC pattern), `APUpdateRequest`, `CCTVCreateRequest`, `CCTVUpdateRequest`, `PositionUpdateRequest` (x_pct and y_pct only: metres from a client are never accepted), `PatrolConfigRequest`, `WebRTCOfferRequest` (`sdp`, quality `sub` / `main`) |
 | In `beacon_routes.py` and `safety_settings_routes.py` | `BeaconCreateRequest`, `BeaconUpdateRequest` (person_type literal, tx_power default −59); `SafetySettingsUpdate` (1–60 minutes, 0.5–10 m) |
 
@@ -871,7 +874,7 @@ Dataclasses in `backend/models/` (plus `BeaconIdentity` in `config/`); each is s
 | `BeaconService` | Beacon CRUD; clears the ingest's beacon cache; patches a new label onto an existing `/positions/{person_id}` only; deleting a beacon also deletes that position. |
 | `BuildingService` | Building CRUD; a delete goes through `FloorService.delete()` for each floor. |
 | `FloorService` | Floors: create (`Level N` by default), rename, scale with calibration (zones rescaled, AP metres re-derived), activate (409 when an AP would be on two active floors), deactivate, delete. APs: place (metres derived server-side; one active placement per MAC), move, delete (§9). Placement and activation check and write under one `_placement_lock`. Clears the positioning and ingest caches. |
-| `ZoneService` | Zone CRUD (clears the positioning cache); AI detection on a calibrated floor through `utils/gemini_zone_detector.py`. |
+| `ZoneService` | Zone CRUD (works the box out from the corners; clears the positioning cache); AI detection on a calibrated floor through `utils/gemini_zone_detector.py`. |
 | `LLMService` | `get_reportable_shifts`, `generate_report` (patrol logs, the guard's alerts and RAG context), `get_safety_event_groups`, `generate_safety_report`; the prompt restricts the formatting; saves `audit_reports`. Gets its provider from `providers/llm_factory.py` at import (§5.5). |
 | `RagService` | Retrieval over Firestore `feedback` for patrol reports: an optional alert-type pre-filter (patrol reports pass none), `gemini-embedding-001` embeddings (cached, at most 500), cosine re-rank, the top 3 at or above `RAG_SIMILARITY_FLOOR`. Any failure gives empty context, never an error. |
 | `UserService` | User docs on registration and Google sign-in (idempotent), the email-verified sync, role changes (owner only; the owner's role is fixed), status, delete (Firebase Auth account and doc), and clean-up of docs whose Auth account is gone. |
@@ -919,9 +922,9 @@ Repositories own the Firebase calls (`firebase_admin.db` for RTDB, `firestore.cl
 | `AlertRepository` | RTDB `/alerts` | save, get, get_all, mark_resolved, acknowledge (patches only the three acknowledgement fields), delete |
 | `APRepository` | Firestore `buildings/{b}/floors/{f}/access_points` | save, get_all, get_by_mac_global and get_all_placed (collection group), update_coordinates, update_position, rename, delete (returns the MAC) |
 | `CCTVRepository` | Firestore `…/floors/{f}/cctvs`; RTDB `/cctv_heartbeats` | save, get_all, get_by_id, get_all_global (collection group), update_fields, update_position, delete; update_heartbeat (the single heartbeat writer outside the simulators: a partial update that skips `None` values and deletes the fields in `remove`), get_all_heartbeats, get_heartbeat, delete_cctv_heartbeat |
-| `ZoneRepository` | Firestore `…/floors/{f}/zones` | save, get_all (skips malformed docs), update (returns the updated zone), delete |
+| `ZoneRepository` | Firestore `…/floors/{f}/zones` | save (without a `points` field when the zone is its box), get_all (skips malformed docs), update (returns the updated zone), delete |
 | `BuildingRepository` | Firestore `buildings` | create, get_all (newest first), get_by_id, update, delete |
-| `FloorRepository` | Firestore `buildings/{b}/floors` | save, get_all (by floor_number), get_by_id, get_active(building_id), get_any_active (one active floor across all buildings; used by the simulators and as the `/telemetry` path's fallback), get_all_active and get_every_floor (collection group), update_scale (the scale, the calibration and the rescaled zone bounds in one batch), set_active (this floor only), deactivate, update, delete, update_patrol_config, update_patrol_route |
+| `FloorRepository` | Firestore `buildings/{b}/floors` | save, get_all (by floor_number), get_by_id, get_active(building_id), get_any_active (one active floor across all buildings; used by the simulators and as the `/telemetry` path's fallback), get_all_active and get_every_floor (collection group), update_scale (the scale, the calibration and the rescaled zone bounds and corners in one batch), set_active (this floor only), deactivate, update, delete, update_patrol_config, update_patrol_route |
 | `PatrolLogRepository` | Firestore `patrol_logs` | save, get, get_by_shift, get_by_guard, get_by_shift_and_guard, get_reportable_shifts |
 | `AuditReportRepository` | Firestore `audit_reports` | save, get, get_all, get_by_shift; only save has a caller |
 | `UserRepository` | Firestore `users` | create (the first user becomes owner and approved), get_by_uid, get_all, get_pending, update_role, update_status, update_person_id, update_email_verified, delete, ensure_owner_exists |
@@ -981,7 +984,7 @@ A few Firebase calls sit outside the repositories: the heartbeat writes in `/tel
 - `PatrolRouteOverlay` — with `lineOnly` (dashboard), a faint line through the route's APs; with `showDetails` (Patrol Reports), checkpoint states, direction arrows, arrival times and dwell-sized markers (§3.3).
 - `ApIcon`, `CctvIcon`/`CctvMarker` — the shared AP and camera glyphs; `apStatusColor`/`cctvStatusColor` give green online, red offline, grey unknown.
 - Camera (§3.12): `CameraCone` (which way a camera faces), `CameraPanel` (status, health, alarm set-up and recent events) and `CameraLiveView` (admin-only WebRTC live video).
-- Floor Plans editors (§3.5/§3.13): `CalibrationTool` (scale from two points and a distance; Recalibrate opens on the last calibration), `ZoneEditor` (zones drawn point by point and saved as their bounding box, colour and risk, AI detection, whose suggestions can be moved and resized), `APCCTVEditor` (Manage Devices: place, drag, rename and remove APs and cameras, the "online but not placed" list, each camera's IP, checkpoint and facing), `WallGuides` (the room's outline and X/Y distance guides for placing a device, kept per floor in the browser), `PolygonDraft` (the click-per-corner drawing shared by zones and walls) and `PatrolConfigPanel` (patrol on/off, drag-to-reorder route, cycle interval).
+- Floor Plans editors (§3.5/§3.13): `CalibrationTool` (scale from two points and a distance; Recalibrate opens on the last calibration), `ZoneEditor` (zones drawn point by point and kept as drawn, colour and risk, AI detection, whose suggestions are boxes that can be moved and resized), `ZoneShape` (draws one zone's outline, here and on `FloorMap`), `APCCTVEditor` (Manage Devices: place, drag, rename and remove APs and cameras, the "online but not placed" list, each camera's IP, checkpoint and facing), `WallGuides` (the room's outline and X/Y distance guides for placing a device, kept per floor in the browser), `PolygonDraft` (the click-per-corner drawing shared by zones and walls) and `PatrolConfigPanel` (patrol on/off, drag-to-reorder route, cycle interval).
 - `BeaconManager` — the beacon registry (§3.11): a table with Online/Offline (a `/beacon_scans` record under 10 s old), a Register/Edit modal (UUID, major and minor fixed once created; person ID, type, label, and Tx power defaulting to −59 dBm), Delete, and a collapsible Unknown Beacons panel whose Register pre-fills the form.
 - `ZoneOverlay` — an old demo overlay with hard-coded zones; not used.
 
@@ -1044,7 +1047,7 @@ A few Firebase calls sit outside the repositories: the heartbeat writes in `/tel
 | `simulationService` | — | `/simulation/start`, `stop`, `status` (only `SimulationControls` uses it) |
 | `patrolLogService` | `patrol_logs`, unbounded | — (no callers) |
 
-Utilities: `authCheck` (the account-read deadline and its messages), `passwordUtils` (the register page's strength levels), `macUtils` (MAC checks), `pdfRasterise` (a PDF's pages to images, with `pdfjs-dist`), and `cameraFacing`, `wallGuides` and `patrolLogOrder` for the camera, Floor Plans and patrol views.
+Utilities: `authCheck` (the account-read deadline and its messages), `passwordUtils` (the register page's strength levels), `macUtils` (MAC checks), `pdfRasterise` (a PDF's pages to images, with `pdfjs-dist`), `zoneShape` (a zone's outline and where its name goes), and `cameraFacing`, `wallGuides` and `patrolLogOrder` for the camera, Floor Plans and patrol views.
 
 ---
 
@@ -1104,7 +1107,7 @@ PositioningService.compute_position()          [§3.1; three or more readings]
   3. least_squares_position(): weighted, bounded to the floor (scipy "trf")
   4. KalmanService: reset after 10 s without an accepted fix; update behind an 8 m gate
   5. clamp to the floor; predict_ahead(COLLISION_ALERT_SECONDS) → predicted_x/y
-  6. pixel_x/y = metres × scale_pixels_per_meter; zone = first zone rectangle containing it
+  6. pixel_x/y = metres × scale_pixels_per_meter; zone = first zone containing it (its outline, or its box without one)
   7. RTDB /positions/{reporter_mac, ':' → '_'} ← PositionRecord (heard_by, is_approximate = false)
         ↓
 SafetyService.run_all_checks(position)          [§3.2, §3.3]
@@ -1204,7 +1207,7 @@ The backend reaches Firebase through the Admin SDK app set up in `create_app()` 
 | `buildings/{b}/floors/{f}` | `FloorRecord` | `FloorRepository` | Live (`subscribeToFloors`) |
 | `…/floors/{f}/access_points/{ap}` | `AccessPoint` | `APRepository` | Live (`subscribeToAPs`) |
 | `…/floors/{f}/cctvs/{c}` | `CCTV` | `CCTVRepository`, `CCTVService` | Live (`subscribeToCCTVs`) |
-| `…/floors/{f}/zones/{z}` | `ZoneRecord` | `ZoneRepository`; `FloorRepository.update_scale()` rescales the bounds in the same batch as the scale | Through `GET …/zones` |
+| `…/floors/{f}/zones/{z}` | `ZoneRecord` | `ZoneRepository`; `FloorRepository.update_scale()` rescales the bounds and corners in the same batch as the scale | Through `GET …/zones` |
 | `beacons/{uuid:major:minor}` | `Beacon` | `BeaconRepository` | Through `GET /beacons` |
 | `patrol_logs/{log_id}` | `PatrolLogRecord` | `PatrolTrackerService` and the simulators | Live: the latest N by `expected_arrival`, and one guard's history |
 | `audit_reports/{report_id}` | `AuditReportRecord` | `LLMService` | Live, newest first (Reports page) |
