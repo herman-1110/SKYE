@@ -48,6 +48,10 @@ startup) this is fine. Under gunicorn/uvicorn with >1 worker, a guard's visits
 would be split across processes — fragmented or duplicate checkpoint logs. Not
 an issue today, but worth revisiting the moment this is productionised behind
 more than one worker.
+
+Publishing (Prompt 133): every exact position inside a checkpoint, and every real
+visit closed, also goes to patrol_visit_feed. This service doesn't know who reads
+it, and a failure there changes nothing here - see _publish().
 """
 import math
 import time
@@ -62,6 +66,7 @@ from models.position import PositionRecord
 from repositories.ap_repository import ap_repository
 from repositories.floor_repository import floor_repository
 from repositories.patrol_log_repository import patrol_log_repository
+from services.patrol_visit_feed import patrol_visit_feed
 from utils.timestamp_utils import seconds_between, utcnow_iso
 
 # Same convention as OmadaIngestService._AP_CACHE_TTL_S — a position tick must
@@ -73,6 +78,8 @@ _FLOOR_CACHE_TTL_S = 30.0
 # inside a checkpoint zone. Without this, a guard stopped at the last
 # checkpoint for a long break could hold one window open indefinitely.
 _SOFT_CLOSE_CAP_S = 120.0
+
+_PUBLISH_WARN_EVERY_S = 600.0
 
 
 @dataclass
@@ -118,6 +125,7 @@ class PatrolTrackerService:
         self._states: Dict[Tuple[str, str], _GuardCycleState] = {}
         # (building_id, floor_id) -> resolved patrol context, TTL-cached.
         self._floor_cache: Dict[Tuple[str, str], _FloorPatrolContext] = {}
+        self._publish_warned_at: Optional[float] = None
 
     # ------------------------------------------------------------------
     # Floor / route-AP resolution
@@ -319,6 +327,8 @@ class PatrolTrackerService:
         state.last_seen_at = now
 
         if candidate == state.current_index:
+            if candidate is not None:
+                self._publish_inside(state, ctx, now)
             return  # still inside the same checkpoint zone — dwell keeps accruing
 
         if state.current_index is not None:
@@ -353,6 +363,29 @@ class PatrolTrackerService:
 
         state.current_index = candidate
         state.current_entered_at = now
+        self._publish_inside(state, ctx, now)
+
+    # ------------------------------------------------------------------
+    # Publishing visits (Prompt 133)
+    # ------------------------------------------------------------------
+    def _publish(self, send) -> None:
+        """Nothing that goes wrong in here may reach the tracker, position ingest
+        or man-down: it's caught and logged, at most once every 10 minutes."""
+        try:
+            send()
+        except Exception as e:
+            now = time.monotonic()
+            if self._publish_warned_at is None or now - self._publish_warned_at >= _PUBLISH_WARN_EVERY_S:
+                self._publish_warned_at = now
+                print(f"[PATROL] WARNING: couldn't publish a visit, so it may not be checked "
+                      f"against the camera: {type(e).__name__}")
+
+    def _publish_inside(self, state: _GuardCycleState, ctx: _FloorPatrolContext, now: str) -> None:
+        self._publish(lambda: patrol_visit_feed.inside(
+            state.person_id, state.cycle_id, state.cycle_started_at,
+            ctx.interval_minutes * 60 + _SOFT_CLOSE_CAP_S, ctx.route_aps[state.current_index],
+            state.current_entered_at, now,
+        ))
 
     # ------------------------------------------------------------------
     # Closing out one checkpoint visit (real or skipped) — Prompt 110 §3.
@@ -411,6 +444,8 @@ class PatrolTrackerService:
         patrol_log_repository.save(record)
         state.logged_indices.add(index)
         state.visits.setdefault(index, []).append(record)
+        if actual_arrival is not None and not not_in_window:
+            self._publish(lambda: patrol_visit_feed.closed(record, departed_at))
 
 
 patrol_tracker_service = PatrolTrackerService()
