@@ -24,3 +24,14 @@ class PatrolLogRecord:
     # Prompt 122 — those keep rendering under the old wrap-model semantics,
     # by construction, since this field didn't exist yet.
     not_in_window: bool = False
+    # ghost_patrol_service adds these to the stored log of a real visit once it
+    # has been checked against the camera (Prompt 133). They aren't fields here,
+    # so a log that never was - older, simulated, skipped, or the check switched
+    # off - is stored without them:
+    #   camera_verdict          "seen" | "not_seen" | "unknown"
+    #   camera_reason           why, only with "unknown"
+    #   unseen_seconds          time at the checkpoint with no person in view
+    #   human_events_in_window  PEOPLE events during the visit, 10 s either side
+    #   camera_keys             the cameras asked
+    #   departed_at             ISO 8601
+    # and sets vigi_detected to True with "seen".

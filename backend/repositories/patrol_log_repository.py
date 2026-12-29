@@ -26,6 +26,11 @@ class PatrolLogRepository:
         """Write a PatrolLogRecord as a Firestore document keyed by log_id."""
         self._db().collection(self._COL).document(record.log_id).set(record.__dict__)
 
+    def update_fields(self, log_id: str, values: Dict[str, Any]) -> None:
+        """Set these fields on an existing log and leave the rest (Prompt 133: the
+        camera's verdict). Raises if the log isn't there."""
+        self._db().collection(self._COL).document(log_id).update(values)
+
     def get(self, log_id: str) -> Optional[Dict[str, Any]]:
         """Read a single patrol log document by ID; returns None if not found."""
         doc = self._db().collection(self._COL).document(log_id).get()
