@@ -12,6 +12,7 @@ import type { PatrolLogRecord } from "@/types/patrolLog";
 import SelectDropdown from "@/components/shared/SelectDropdown";
 import PatrolRouteOverlay from "@/components/map/PatrolRouteOverlay";
 import { sortPatrolLogsDeterministically, summarizeCheckpointVisits } from "@/utils/patrolLogOrder";
+import { cameraCell } from "@/utils/cameraVerdict";
 
 // Bounded reads throughout (Prompt 115) — no unbounded getDocs() anywhere.
 // DISCOVERY_LOG_LIMIT: enough of the most-recent global activity to derive
@@ -339,6 +340,7 @@ export default function PatrolReportsPage() {
                     <th className="py-1.5 pr-3">Dwell</th>
                     <th className="py-1.5 pr-3">Required</th>
                     <th className="py-1.5 pr-3">Status</th>
+                    <th className="py-1.5 pr-3">Camera</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -346,6 +348,7 @@ export default function PatrolReportsPage() {
                     const summary = visitSummaryByMac.get(ap.mac.toUpperCase());
                     const log = summary?.best;
                     const status = rowStatus(log);
+                    const camera = cameraCell(log, sortedCycleLogs);
                     const shortfall = log && !log.compliant && log.actual_arrival !== null
                       ? Math.max(0, log.min_dwell_required - log.dwell_time_seconds)
                       : null;
@@ -371,6 +374,10 @@ export default function PatrolReportsPage() {
                           {shortfall !== null && shortfall > 0 && (
                             <span className="text-s-muted font-normal"> (short by {shortfall}s)</span>
                           )}
+                        </td>
+                        <td className={`py-1.5 pr-3 ${camera.style}`} title={camera.hover}>
+                          {camera.text}
+                          {camera.others && <span className="text-s-muted font-normal"> {camera.others}</span>}
                         </td>
                       </tr>
                     );

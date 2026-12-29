@@ -17,4 +17,13 @@ export interface PatrolLogRecord {
   // before Prompt 122, which is exactly right: those render under the old
   // wrap-model semantics unchanged, since the field didn't exist yet.
   not_in_window?: boolean;
+  // Prompt 133: added once a real visit has been checked against the checkpoint's
+  // camera (backend/services/ghost_patrol_service.py). Absent on older, simulated
+  // and skipped logs, and for about 15 s after a visit ends.
+  camera_verdict?: "seen" | "not_seen" | "unknown";
+  camera_reason?: string;          // why, with "unknown" - see utils/cameraVerdict.ts
+  unseen_seconds?: number;         // time at the checkpoint with no person in view
+  human_events_in_window?: number;
+  camera_keys?: string[];
+  departed_at?: string;            // ISO 8601
 }
